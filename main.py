@@ -6,7 +6,7 @@ import requests
 
 W, H = 1080, 1920
 VOICE = os.getenv("VOICE", "en-US-AndrewNeural")
-GEMINI_MODELS = [m for m in (os.getenv("GEMINI_MODEL"), "gemini-flash-latest", "gemini-3-flash-preview") if m]
+GEMINI_MODELS = [m for m in (os.getenv("GEMINI_MODEL"), "gemini-flash-latest", "gemini-3-flash-preview", "gemini-flash-lite-latest") if m]
 USED = Path(__file__).with_name("used_topics.json")
 
 
@@ -41,8 +41,13 @@ Article text (may be partial or empty): {text}
 Rules:
 - Only state facts supported by the title/article. No made-up numbers.
 - Line 1 is a hook under 12 words: a bold claim or question. Never "Hey guys".
-- 130-160 words total, short punchy sentences, plain English, explain why it matters.
-- End with a question that invites comments.
+- 120-145 words total, short punchy sentences, plain English, explain why it matters.
+- Voice: a witty, slightly sarcastic tech friend, not a news anchor. Weave in 2-3 jokes:
+  meta humour (self-aware about being a 45-second Short, the algorithm, the viewer doom-scrolling at 2am,
+  "your PM", "works on my machine", "just restart it", tech CEOs' keynote energy) and current internet/dev
+  meme culture you are confident is real and widely known. Jokes ride on top of the facts, never replace or
+  distort them; never mock victims of harm; no slurs, no politics.
+- End with a funny but genuine question that invites comments.
 - 8 to 10 scenes, each ONE short sentence (fast cuts keep viewers watching).
 - Each scene has "queries": 3 alternative 2-3 word searches for a stock photo/video library, best first, that
   LITERALLY show the sentence's subject in a modern tech setting, e.g. "developer laptop code", "data center
@@ -62,7 +67,7 @@ def write_script(story):
         "generationConfig": {"responseMimeType": "application/json"},
     }
     r = None
-    for attempt in range(8):  # models get retired / overloaded / slow (404/429/503/timeout): rotate through the list
+    for attempt in range(12):  # models get retired / overloaded / slow (404/429/503/timeout): rotate through the list
         model = GEMINI_MODELS[attempt % len(GEMINI_MODELS)]
         try:
             r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
@@ -87,7 +92,7 @@ async def _tts(text, mp3):
 
     words = []
     with open(mp3, "wb") as f:
-        async for c in edge_tts.Communicate(text, VOICE, rate=os.getenv("TTS_RATE", "+35%"), boundary="WordBoundary").stream():
+        async for c in edge_tts.Communicate(text, VOICE, rate=os.getenv("TTS_RATE", "+0%"), boundary="WordBoundary").stream():
             if c["type"] == "audio":
                 f.write(c["data"])
             elif c["type"] == "WordBoundary":  # offsets are in 100ns ticks
