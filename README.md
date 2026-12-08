@@ -12,7 +12,9 @@ Already done: GitHub repo, Google Cloud project `auto-shorts-517112`, YouTube Da
 2. **Publish the app** (otherwise the token dies after 7 days): Audience, then **Publish app**, then Confirm.
 3. **OAuth client**: Clients, then Create client, then type **Desktop app**, then Create, then **Download JSON**.
    Save it in this folder as `client_secret.json` (it's gitignored).
-4. Get the refresh token (opens Google sign-in; choose the channel's account, then Advanced, then continue):
+4. Get the refresh token. This opens Google sign-in, and **the account/channel you pick here is where videos go**,
+   not the account that owns the Cloud project. Sign in with the other account (or pick its channel if it has several),
+   then Advanced, then continue:
    ```
    pip install -r requirements.txt
    python auth_once.py
