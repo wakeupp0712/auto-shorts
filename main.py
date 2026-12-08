@@ -46,7 +46,8 @@ Rules:
   meta humour (self-aware about being a 45-second Short, the algorithm, the viewer doom-scrolling at 2am,
   "your PM", "works on my machine", "just restart it", tech CEOs' keynote energy) and current internet/dev
   meme culture you are confident is real and widely known. Jokes ride on top of the facts, never replace or
-  distort them; never mock victims of harm; no slurs, no politics.
+  distort them; never mock victims of harm; no slurs, no politics. If the story is about a death, illness,
+  layoffs, disaster or other sad news, skip the jokes entirely and keep a warm, respectful tone.
 - End with a funny but genuine question that invites comments.
 - 8 to 10 scenes, each ONE short sentence (fast cuts keep viewers watching).
 - Each scene has "queries": 3 alternative 2-3 word searches for a stock photo/video library, best first, that
@@ -128,6 +129,7 @@ def openverse(query):
     r = requests.get("https://api.openverse.org/v1/images/", headers=UA, timeout=30,
                      params={"q": query, "license": "cc0,pdm,by", "category": "photograph", "size": "large", "mature": "false", "page_size": 20})
     if not r.ok:
+        print(f"  openverse: {r.status_code}")
         return []
     return [(f"ov{x['id']}", x["url"], x.get("width") or 0, x.get("height") or 0,
              None if x["license"] in ("cc0", "pdm") else f'"{x["title"]}" by {x["creator"]} ({x["license"].upper()} {x["foreign_landing_url"]})')
@@ -149,6 +151,8 @@ def gemini_pick(scene, images):
             r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                               headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]}, timeout=120,
                               json={"contents": [{"parts": parts}], "generationConfig": {"responseMimeType": "application/json"}})
+            if not r.ok:
+                print(f"  vision {model}: {r.status_code}")
             if r.ok:
                 best = json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"]).get("best")
                 return best if isinstance(best, int) and 0 <= best < len(images) else None
@@ -184,6 +188,7 @@ def fetch_visual(scene, out_stem, used):
                 continue
             if r.ok and len(r.content) > 80_000 and r.headers.get("content-type", "").startswith("image/jpeg"):
                 cands.append((hid, r.content, credit))
+        print(f"  {q!r}: {len(cands)} candidates")
         if cands:
             best = gemini_pick(scene, [c[1] for c in cands])
             if best is not None:
