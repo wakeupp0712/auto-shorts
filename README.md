@@ -1,0 +1,33 @@
+# auto-shorts
+
+Every day GitHub Actions picks a top Hacker News story, writes a 45s script with Gemini, voices it with edge-tts,
+cuts Pexels footage with burned-in captions, and uploads a YouTube Short. Nothing runs on your laptop after setup.
+
+## One-time setup
+
+Already done: GitHub repo, Google Cloud project `auto-shorts-517112`, YouTube Data API v3 enabled, consent screen drafted.
+
+1. **Finish consent screen**: https://console.cloud.google.com/auth/overview?project=auto-shorts-517112
+   tick the API User Data Policy box, then Continue, then Create.
+2. **Publish the app** (otherwise the token dies after 7 days): Audience, then **Publish app**, then Confirm.
+3. **OAuth client**: Clients, then Create client, then type **Desktop app**, then Create, then **Download JSON**.
+   Save it in this folder as `client_secret.json` (it's gitignored).
+4. Get the refresh token (opens Google sign-in; choose the channel's account, then Advanced, then continue):
+   ```
+   pip install -r requirements.txt
+   python auth_once.py
+   ```
+5. **Gemini key** (free): https://aistudio.google.com/apikey
+6. **Pexels key** (free): https://www.pexels.com/api/
+7. **Add 5 secrets** at https://github.com/Sidd0712/auto-shorts/settings/secrets/actions:
+   `GEMINI_API_KEY`, `PEXELS_API_KEY`, `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `YT_REFRESH_TOKEN`
+8. **Test**: Actions, then daily-short, then Run workflow. The video lands on your channel as **Private**.
+9. **Go public**: request the API audit (unaudited projects can only upload private videos):
+   https://support.google.com/youtube/contact/yt_api_form. Once approved, add a repository
+   *variable* `PRIVACY` = `public` under Settings, then Secrets and variables, then Actions, then Variables.
+
+## Knobs
+- Schedule: `.github/workflows/daily.yml` cron (default 14:30 UTC).
+- Voice: env `VOICE` (any edge-tts voice). Model: env `GEMINI_MODEL`.
+- Niche/style: the `PROMPT` in `main.py`.
+- Local test without uploading: set `DRY_RUN=1` plus the Gemini/Pexels keys, run `python main.py`, and you get `final.mp4`.
