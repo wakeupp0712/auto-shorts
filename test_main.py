@@ -5,3 +5,8 @@ assert ass_time(75.5) == "0:01:15.50"
 d = scene_durations([{"text": "a b c"}, {"text": "d"}], 40)
 assert d == [30, 10] and sum(d) == 40
 print("ok")
+
+from main import caption_chunks
+ws = [(0, .2, "a"), (.2, .4, "b"), (.4, .6, "c"), (.6, .8, "d"), (.8, 1, "e"), (1, 1.2, "f"), (2, 2.2, "g")]
+assert [len(c) for c in caption_chunks(ws)] == [5, 1, 1]  # split at 5 words, then at the 0.8s pause
+print("chunks ok")
