@@ -1,4 +1,4 @@
-"""Daily tech Short: Hacker News story -> Gemini script -> edge-tts voice -> Pollinations images -> ffmpeg -> YouTube."""
+"""Daily tech Short: Hacker News story -> Gemini script -> edge-tts voice -> stock footage/photos -> ffmpeg -> YouTube."""
 import asyncio, json, os, re, subprocess, sys, tempfile, time
 from pathlib import Path
 
@@ -7,7 +7,6 @@ import requests
 W, H = 1080, 1920
 VOICE = os.getenv("VOICE", "en-US-AndrewNeural")
 GEMINI_MODELS = [m for m in (os.getenv("GEMINI_MODEL"), "gemini-flash-latest", "gemini-3-flash-preview") if m]
-VIDEO_SCENES = int(os.getenv("VIDEO_SCENES", "2"))  # first N scenes as AI video (free HF GPU quota ~2 clips/day), rest AI images
 USED = Path(__file__).with_name("used_topics.json")
 
 
@@ -34,7 +33,7 @@ def article_text(url):
 
 
 # ---------- 2. script ----------
-PROMPT = """You write viral 45-second YouTube Shorts for a channel called "AI & Tech in 60 Seconds".
+PROMPT = """You write viral 45-second YouTube Shorts for a channel called "Byte Brief".
 Story title: {title}
 Story URL: {url}
 Article text (may be partial or empty): {text}
@@ -45,15 +44,16 @@ Rules:
 - 130-160 words total, short punchy sentences, plain English, explain why it matters.
 - End with a question that invites comments.
 - 8 to 10 scenes, each ONE short sentence (fast cuts keep viewers watching).
-- Each scene has an "image": a 15-25 word prompt for an AI image/video generator that LITERALLY shows what
-  that sentence is about, so a viewer instantly recognises the topic. Name the concrete objects: e.g.
-  "a cute penguin mascot guarding a glowing server rack", "green Linux terminal code scrolling on a laptop
-  in a dark room", "a hooded hacker pulling glowing network cables out of a server". Never abstract
-  patterns, gears, or vague "data streams". Photorealistic, dramatic lighting, close-up, vertical framing.
-  Scene 1's visual must be the most striking, scroll-stopping shot. No on-screen text, no real people.
+- Each scene has "queries": 3 alternative 2-3 word searches for a stock photo/video library, best first, that
+  LITERALLY show the sentence's subject in a modern tech setting, e.g. "developer laptop code", "data center
+  servers", "hacker keyboard dark", "smartphone app screen", "cloud server room", "programmer office night".
+  Concrete tech scenes only. NO metaphors (no padlocks, chains, stop signs, magnifying glasses, thinking people,
+  gates), no brand or product names, no people's names.
+- Each scene also has an "image": a 15-25 word photorealistic image prompt for the same shot (fallback only),
+  with no text, letters, signs or screens with words in it.
 Return JSON: {{"title": str (<70 chars, curiosity gap, no clickbait lies, include #shorts),
 "description": str (2-3 sentences + source URL + 5 hashtags), "tags": [str, ...10],
-"scenes": [{{"text": str, "image": str}}]}}"""
+"scenes": [{{"text": str, "queries": [str, str, str], "image": str}}]}}"""
 
 
 def write_script(story):
@@ -61,14 +61,20 @@ def write_script(story):
         "contents": [{"parts": [{"text": PROMPT.format(title=story["title"], url=story["url"], text=article_text(story["url"]))}]}],
         "generationConfig": {"responseMimeType": "application/json"},
     }
-    for attempt in range(6):  # models get retired / overloaded (404/429/503): rotate through the list
+    r = None
+    for attempt in range(8):  # models get retired / overloaded / slow (404/429/503/timeout): rotate through the list
         model = GEMINI_MODELS[attempt % len(GEMINI_MODELS)]
-        r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                          headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]}, json=body, timeout=120)
-        if r.ok:
-            break
-        print(f"{model}: {r.status_code}, retrying")
-        time.sleep(10)
+        try:
+            r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                              headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]}, json=body, timeout=180)
+            if r.ok:
+                break
+            print(f"{model}: {r.status_code}, retrying")
+        except requests.RequestException as e:
+            print(f"{model}: {type(e).__name__}, retrying")
+        time.sleep(15)
+    if r is None:
+        sys.exit("Gemini unreachable")
     r.raise_for_status()
     data = json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
     assert data["title"] and 3 <= len(data["scenes"]) <= 10, data  # bad output -> fail run, post nothing
@@ -89,10 +95,108 @@ async def _tts(text, mp3):
     return words
 
 
-# ---------- 4. visuals (Pollinations: free AI images, no key) ----------
+# ---------- 4. visuals: free stock (Pixabay video/photo if PIXABAY_KEY, else Openverse photos), AI image last ----------
+UA = {"User-Agent": "auto-shorts/1.0"}
+
+
+def pixabay(query, kind):
+    key = os.getenv("PIXABAY_KEY")
+    if not key:
+        return []
+    url = "https://pixabay.com/api/videos/" if kind == "video" else "https://pixabay.com/api/"
+    extra = {} if kind == "video" else {"image_type": "photo", "orientation": "vertical"}
+    r = requests.get(url, params={"key": key, "q": query, "per_page": 15, "safesearch": "true", **extra}, timeout=30)
+    if not r.ok:
+        return []
+    out = []
+    for h in r.json().get("hits", []):
+        if kind == "video":
+            v = h["videos"].get("large") if h["videos"].get("large", {}).get("url") else h["videos"]["medium"]
+            out.append((f"pxv{h['id']}", v["url"], v["width"], v["height"], None))
+        else:
+            out.append((f"pxi{h['id']}", h["largeImageURL"], h["imageWidth"], h["imageHeight"], None))
+    return out
+
+
+def openverse(query):
+    # cc0/pdm/by only: all allow commercial reuse; by needs credit (added to the description)
+    r = requests.get("https://api.openverse.org/v1/images/", headers=UA, timeout=30,
+                     params={"q": query, "license": "cc0,pdm,by", "category": "photograph", "size": "large", "mature": "false", "page_size": 20})
+    if not r.ok:
+        return []
+    return [(f"ov{x['id']}", x["url"], x.get("width") or 0, x.get("height") or 0,
+             None if x["license"] in ("cc0", "pdm") else f'"{x["title"]}" by {x["creator"]} ({x["license"].upper()} {x["foreign_landing_url"]})')
+            for x in r.json().get("results", [])]
+
+
+def gemini_pick(scene, images):
+    """Gemini vision: which candidate image best shows this narration line? Returns index or None."""
+    import base64
+    parts = [{"text": f'Narration line of a tech news video: "{scene["text"]}"\n'
+              f"Below are {len(images)} candidate stock images numbered 0..{len(images)-1}. Pick the ONE that a viewer "
+              "would instantly see as literally matching the line, sharp, modern, professional, no visible logos/brands, "
+              'no unrelated people. Reply JSON {"best": index} or {"best": null} if none fits.'}]
+    for i, b in enumerate(images):
+        parts += [{"text": f"image {i}:"}, {"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(b).decode()}}]
+    for attempt in range(4):
+        model = GEMINI_MODELS[attempt % len(GEMINI_MODELS)]
+        try:
+            r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                              headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]}, timeout=120,
+                              json={"contents": [{"parts": parts}], "generationConfig": {"responseMimeType": "application/json"}})
+            if r.ok:
+                best = json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"]).get("best")
+                return best if isinstance(best, int) and 0 <= best < len(images) else None
+        except (requests.RequestException, ValueError, KeyError):
+            pass
+        time.sleep(10)
+    return None
+
+
+def fetch_visual(scene, out_stem, used):
+    """Returns (path, is_video, credit). Real stock first (Gemini-vetted for relevance), AI image last."""
+    queries = scene.get("queries") or [scene.get("query") or scene["text"]]
+    for q in queries:
+        for hid, url, w, h, credit in pixabay(q, "video")[:3]:  # stock video: big quality win, trust top hits
+            if hid in used or min(w, h) < 720:
+                continue
+            try:
+                r = requests.get(url, headers=UA, timeout=120)
+            except requests.RequestException:
+                continue
+            if r.ok and len(r.content) > 100_000:
+                used.add(hid)
+                path = out_stem.with_suffix(".mp4")
+                path.write_bytes(r.content)
+                print(f"scene: {q!r} -> video {hid}"); return path, True, credit
+        cands = []
+        for hid, url, w, h, credit in pixabay(q, "photo") + openverse(q):
+            if hid in used or min(w, h) < 1400 or len(cands) == 5:
+                continue
+            try:
+                r = requests.get(url, headers=UA, timeout=60)
+            except requests.RequestException:
+                continue
+            if r.ok and len(r.content) > 80_000 and r.headers.get("content-type", "").startswith("image/jpeg"):
+                cands.append((hid, r.content, credit))
+        if cands:
+            best = gemini_pick(scene, [c[1] for c in cands])
+            if best is not None:
+                hid, data, credit = cands[best]
+                used.add(hid)
+                path = out_stem.with_suffix(".jpg")
+                path.write_bytes(data)
+                print(f"scene: {q!r} -> stock {hid}"); return path, False, credit
+    path = out_stem.with_suffix(".jpg")
+    fetch_image(scene["image"], path, seed=abs(hash(scene["image"])) % 10**6)
+    ff("-i", str(path), "-vf", "crop=iw:ih*0.93:0:0", "-q:v", "2", str(path.with_name(path.stem + "c.jpg")))  # cut watermark
+    return path.with_name(path.stem + "c.jpg"), False, None
+
+
 def fetch_image(prompt, out, seed):
+    """Last resort: Pollinations AI image (free, no key)."""
     url = "https://image.pollinations.ai/prompt/" + requests.utils.quote(f"{prompt}, cinematic, vertical, no text")
-    # ponytail: free tier = 1 image / 45s per IP, so 7 scenes take ~5 min; add a Pollinations key if that hurts
+    # ponytail: free tier = 1 image / 45s per IP; only hit when stock search finds nothing
     for _ in range(5):
         try:
             r = requests.get(url, params={"width": 1080, "height": 1920, "nologo": "true", "seed": seed}, timeout=120)
@@ -103,17 +207,6 @@ def fetch_image(prompt, out, seed):
             pass
         time.sleep(46)
     sys.exit(f"no image for {prompt}")
-
-
-def fetch_clip(prompt, out, dur):
-    """Free text-to-video: LTX-Video on Hugging Face ZeroGPU (~20s per clip; daily GPU quota, more with HF_TOKEN)."""
-    from gradio_client import Client
-
-    c = Client("Lightricks/ltx-video-distilled", token=os.getenv("HF_TOKEN") or None, verbose=False)
-    v, _ = c.predict(prompt=f"{prompt}, slow cinematic camera movement", height_ui=832, width_ui=480,
-                     mode="text-to-video", duration_ui=min(8, round(dur + 0.3, 1)), randomize_seed=True,
-                     api_name="/text_to_video")
-    out.write_bytes(Path(v["video"]).read_bytes())
 
 
 # ---------- 5. edit ----------
@@ -127,7 +220,7 @@ def ass_time(t):
     return f"{int(t // 3600)}:{int(t % 3600 // 60):02d}:{t % 60:05.2f}"
 
 
-def write_ass(words, path):
+def write_ass(words, path, hook=""):
     head = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {W}
@@ -135,12 +228,13 @@ PlayResY: {H}
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, BackColour, Bold, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV
-Style: Default,DejaVu Sans,78,&H00FFFFFF,&H00000000,&H96000000,1,1,7,3,2,90,90,560
+Style: Default,DejaVu Sans,70,&H00FFFFFF,&H00000000,&H96000000,1,1,7,3,2,90,90,560
+Style: Hook,DejaVu Sans,92,&H0000E5FF,&H00000000,&H96000000,1,1,8,4,8,70,70,260
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
-    lines = []
+    lines = [f"Dialogue: 1,{ass_time(0)},{ass_time(2.2)},Hook,,0,0,0,,{{\\fad(0,250)}}{hook.upper()}"] if hook else []
     for chunk in caption_chunks(words):
         for i, (s, e, _) in enumerate(chunk):
             end = chunk[i + 1][0] if i + 1 < len(chunk) else e  # no gaps between highlights
@@ -153,11 +247,11 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 HILITE = r"{\c&H00E5FF&\fscx112\fscy112}%s{\r}"
 
 
-def caption_chunks(words, max_words=5):
-    """Group word timings into short on-screen phrases; break on max_words or a pause > 0.35s."""
+def caption_chunks(words, max_words=4):
+    """Group word timings into short on-screen phrases; break on max_words or a pause > 0.25s (sentence end)."""
     chunks, cur = [], []
     for w in words:
-        if cur and (len(cur) == max_words or w[0] - cur[-1][1] > 0.35):
+        if cur and (len(cur) == max_words or w[0] - cur[-1][1] > 0.25):
             chunks.append(cur)
             cur = []
         cur.append(w)
@@ -172,39 +266,39 @@ def make_video(script, work):
     voice = work / "voice.mp3"
     words = asyncio.run(_tts(" ".join(s["text"] for s in script["scenes"]), voice))
     total = words[-1][1] + 0.6
-    write_ass(words, work / "caps.ass")
+    write_ass(words, work / "caps.ass", re.sub(r"#\w+", "", script["title"]).strip())
 
-    segs = []
+    segs, used, credits = [], set(), []
+    enc = ["-c:v", "libx264", "-preset", "medium", "-crf", "17", "-pix_fmt", "yuv420p"]
     for i, (scene, dur) in enumerate(zip(script["scenes"], scene_durations(script["scenes"], total))):
         seg = work / f"seg{i}.mp4"
-        if i < VIDEO_SCENES:
-            clip = work / f"clip{i}.mp4"
-            try:
-                fetch_clip(scene["image"], clip, dur)
-                ff("-stream_loop", "-1", "-i", str(clip), "-t", f"{dur:.3f}", "-an",
-                   "-vf", f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},fps=30,setsar=1",
-                   "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", str(seg))
-                segs.append(seg)
-                continue
-            except Exception as e:  # free GPU quota used up / space down -> this scene falls back to an image
-                print(f"video scene {i} failed ({e}); using image")
-        img = work / f"img{i}.jpg"
-        fetch_image(scene["image"], img, seed=abs(hash(scene["image"])) % 10**6)
+        src, is_video, credit = fetch_visual(scene, work / f"src{i}", used)
+        if credit:
+            credits.append(credit)
         frames = max(1, round(dur * 30))
-        # slow zoom-in; starting at 1.12x also crops off the corner watermark
-        z = f"1.12+0.13*on/{frames}" if i % 2 == 0 else f"1.25-0.13*on/{frames}"  # alternate push-in / pull-out
-        zoom = f"zoompan=z='{z}':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s={W}x{H}:fps=30"
-        ff("-framerate", "30", "-loop", "1", "-i", str(img), "-frames:v", str(frames),
-           "-vf", f"scale={2*W}:{2*H}:force_original_aspect_ratio=increase,crop={2*W}:{2*H},{zoom},setsar=1",
-           "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", str(seg))
+        if is_video:
+            ff("-stream_loop", "-1", "-i", str(src), "-t", f"{dur:.3f}", "-an",
+               "-vf", f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,crop={W}:{H},fps=30,setsar=1",
+               *enc, str(seg))
+        else:
+            # Ken Burns: slow push-in / pull-out, rendered from a 2x canvas so the motion stays sharp
+            z = (f"1.0+0.25*on/{frames}" if i == 0 else  # scene 1: stronger punch-in for the hook
+                 f"1.0+0.12*on/{frames}" if i % 2 == 0 else f"1.12-0.12*on/{frames}")
+            zoom = f"zoompan=z='{z}':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s={W}x{H}:fps=30"
+            ff("-framerate", "30", "-loop", "1", "-i", str(src), "-frames:v", str(frames),
+               "-vf", f"scale={2*W}:{2*H}:force_original_aspect_ratio=increase:flags=lanczos,crop={2*W}:{2*H},{zoom},setsar=1",
+               *enc, str(seg))
         segs.append(seg)
+    if credits:
+        script["description"] += "\n\nVisuals: " + "; ".join(credits)
 
     (work / "list.txt").write_text("".join(f"file '{s.name}'\n" for s in segs))
     out = work / "final.mp4"
     # subtitles filter path is relative (cwd=work) to dodge Windows drive-colon escaping
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", "list.txt",
-                    "-i", "voice.mp3", "-vf", "subtitles=caps.ass", "-c:v", "libx264", "-preset", "veryfast",
-                    "-crf", "21", "-c:a", "aac", "-b:a", "160k", "-shortest", "final.mp4"], check=True, cwd=work)
+                    "-i", "voice.mp3", "-vf", "subtitles=caps.ass", "-c:v", "libx264", "-preset", "medium",
+                    "-crf", "17", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-shortest",
+                    "-movflags", "+faststart", "final.mp4"], check=True, cwd=work)
     return out
 
 
