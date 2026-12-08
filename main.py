@@ -171,10 +171,10 @@ def fetch_visual(scene, out_stem, used):
                 print(f"scene: {q!r} -> video {hid}"); return path, True, credit
         cands = []
         for hid, url, w, h, credit in pixabay(q, "photo") + openverse(q):
-            if hid in used or min(w, h) < 1400 or len(cands) == 5:
+            if hid in used or min(w, h) < 1400 or len(cands) == 4:
                 continue
             try:
-                r = requests.get(url, headers=UA, timeout=60)
+                r = requests.get(url, headers=UA, timeout=25)
             except requests.RequestException:
                 continue
             if r.ok and len(r.content) > 80_000 and r.headers.get("content-type", "").startswith("image/jpeg"):
