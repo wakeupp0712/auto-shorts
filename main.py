@@ -42,7 +42,7 @@ Article text (may be partial or empty): {text}
 Rules:
 - Only state facts supported by the title/article. No made-up numbers.
 - Line 1 is a hook under 12 words: a bold claim or question. Never "Hey guys".
-- 100-130 words total, short punchy sentences, plain English, explain why it matters.
+- 130-160 words total, short punchy sentences, plain English, explain why it matters.
 - End with a question that invites comments.
 - 8 to 10 scenes, each ONE short sentence (fast cuts keep viewers watching).
 - Each scene has an "image": a 15-25 word prompt for an AI image/video generator that LITERALLY shows what
@@ -81,7 +81,7 @@ async def _tts(text, mp3):
 
     words = []
     with open(mp3, "wb") as f:
-        async for c in edge_tts.Communicate(text, VOICE, rate="+8%", boundary="WordBoundary").stream():
+        async for c in edge_tts.Communicate(text, VOICE, rate=os.getenv("TTS_RATE", "+35%"), boundary="WordBoundary").stream():
             if c["type"] == "audio":
                 f.write(c["data"])
             elif c["type"] == "WordBoundary":  # offsets are in 100ns ticks

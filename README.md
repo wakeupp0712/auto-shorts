@@ -31,6 +31,6 @@ Already done: GitHub repo, Google Cloud project `auto-shorts-517112`, YouTube Da
 ## Knobs
 - Schedule: `.github/workflows/daily.yml` cron (default 14:30 UTC).
 - Visuals: env `VIDEO_SCENES` = how many opening scenes are AI video (default 2, the free quota); the rest are AI images. `0` = images only.
-- Voice: env `VOICE` (any edge-tts voice). Model: env `GEMINI_MODEL`.
+- Voice: env `VOICE` (any edge-tts voice), speed `TTS_RATE` (default `+35%` ≈ 1.35x; `+50%` = 1.5x). Model: env `GEMINI_MODEL`.
 - Niche/style: the `PROMPT` in `main.py`.
 - Local test without uploading: set `DRY_RUN=1` plus the Gemini key, run `python main.py`, and you get `final.mp4`.
