@@ -127,7 +127,7 @@ def pixabay(query, kind):
 def openverse(query):
     # cc0/pdm/by only: all allow commercial reuse; by needs credit (added to the description)
     r = requests.get("https://api.openverse.org/v1/images/", headers=UA, timeout=30,
-                     params={"q": query, "license": "cc0,pdm,by", "category": "photograph", "size": "large", "mature": "false", "page_size": 20})
+                     params={"q": query, "license": "cc0,pdm,by", "size": "large", "mature": "false", "page_size": 20})
     if not r.ok:
         print(f"  openverse: {r.status_code}")
         return []
