@@ -101,6 +101,19 @@ async def _tts(text, mp3):
     return words
 
 
+def tts(text, mp3):
+    """edge-tts is a free unofficial endpoint that sometimes drops the socket: retry before failing the run."""
+    for attempt in range(5):
+        try:
+            words = asyncio.run(_tts(text, mp3))
+            if words:
+                return words
+        except Exception as e:  # edge_tts raises its own exception types
+            print(f"tts attempt {attempt + 1}: {type(e).__name__}")
+        time.sleep(20)
+    sys.exit("TTS failed")
+
+
 # ---------- 4. visuals: free stock (Pixabay video/photo if PIXABAY_KEY, else Openverse photos), AI image last ----------
 UA = {"User-Agent": "ByteBriefBot/1.0 (https://github.com/wakeupp0712/auto-shorts)"}  # Wikimedia 429s generic UAs
 
@@ -288,7 +301,7 @@ def ff(*args):
 
 def make_video(script, work):
     voice = work / "voice.mp3"
-    words = asyncio.run(_tts(" ".join(s["text"] for s in script["scenes"]), voice))
+    words = tts(" ".join(s["text"] for s in script["scenes"]), voice)
     total = words[-1][1] + 0.6
     write_ass(words, work / "caps.ass", re.sub(r"#\w+", "", script["title"]).strip())
 
