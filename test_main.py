@@ -14,3 +14,9 @@ print("chunks ok")
 from watch import crossed
 assert crossed(0, 120, [10, 100, 250]) == [10, 100] and crossed(100, 100, [100]) == []
 print("watch ok")
+
+from main import wiki_thumb
+assert wiki_thumb("https://upload.wikimedia.org/wikipedia/commons/a/ab/Server_room.jpg") == \
+    "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Server_room.jpg/1920px-Server_room.jpg"
+assert wiki_thumb("https://live.staticflickr.com/1/2_o.jpg") == "https://live.staticflickr.com/1/2_o.jpg"
+print("thumb ok")

@@ -102,7 +102,7 @@ async def _tts(text, mp3):
 
 
 # ---------- 4. visuals: free stock (Pixabay video/photo if PIXABAY_KEY, else Openverse photos), AI image last ----------
-UA = {"User-Agent": "auto-shorts/1.0"}
+UA = {"User-Agent": "ByteBriefBot/1.0 (https://github.com/wakeupp0712/auto-shorts)"}  # Wikimedia 429s generic UAs
 
 
 def pixabay(query, kind):
@@ -124,6 +124,12 @@ def pixabay(query, kind):
     return out
 
 
+def wiki_thumb(url):
+    """Wikimedia originals can be 6MB+; their 1920px thumbnail is plenty for 1080p and keeps vision requests small."""
+    m = re.match(r"(https://upload\.wikimedia\.org/wikipedia/commons)/(\w/\w\w)/([^/]+\.jpe?g)$", url.split("?")[0], re.I)
+    return f"{m[1]}/thumb/{m[2]}/{m[3]}/1920px-{m[3]}" if m else url
+
+
 def openverse(query):
     # cc0/pdm/by only: all allow commercial reuse; by needs credit (added to the description)
     r = requests.get("https://api.openverse.org/v1/images/", headers=UA, timeout=30,
@@ -131,7 +137,7 @@ def openverse(query):
     if not r.ok:
         print(f"  openverse: {r.status_code}")
         return []
-    return [(f"ov{x['id']}", x["url"], x.get("width") or 0, x.get("height") or 0,
+    return [(f"ov{x['id']}", wiki_thumb(x["url"]), x.get("width") or 0, x.get("height") or 0,
              None if x["license"] in ("cc0", "pdm") else f'"{x["title"]}" by {x["creator"]} ({x["license"].upper()} {x["foreign_landing_url"]})')
             for x in r.json().get("results", [])]
 
