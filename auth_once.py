@@ -3,7 +3,8 @@ Needs client_secret.json (OAuth client, type "Desktop app") in this folder."""
 import json
 from google_auth_oauthlib.flow import InstalledAppFlow
 
-flow = InstalledAppFlow.from_client_secrets_file("client_secret.json", ["https://www.googleapis.com/auth/youtube.upload"])
+flow = InstalledAppFlow.from_client_secrets_file("client_secret.json", ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly",
+                                                 "https://www.googleapis.com/auth/yt-analytics.readonly"])
 creds = flow.run_local_server(port=0, access_type="offline", prompt="consent")
 c = json.load(open("client_secret.json"))["installed"]
 print("\nYT_CLIENT_ID     =", c["client_id"])

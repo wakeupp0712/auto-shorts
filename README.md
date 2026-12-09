@@ -34,3 +34,6 @@ Already done: GitHub repo, Google Cloud project `auto-shorts-517112`, YouTube Da
 - Voice: env `VOICE` (any edge-tts voice), speed `TTS_RATE` (default `+0%` = normal; `+25%` ≈ 1.25x). Model: env `GEMINI_MODEL`.
 - Niche/style: the `PROMPT` in `main.py`.
 - Local test without uploading: set `DRY_RUN=1` plus the Gemini key, run `python main.py`, and you get `final.mp4`.
+
+## Channel watcher
+watch.py runs daily (.github/workflows/watch.yml). On a milestone (subs, total views, or a video's views) it opens a GitHub issue with stats plus Gemini's advice, and GitHub emails you. It needs YT_REFRESH_TOKEN with read scopes: rerun auth_once.py once and replace that secret.

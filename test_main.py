@@ -10,3 +10,7 @@ from main import caption_chunks
 ws = [(0, .2, "a"), (.2, .4, "b"), (.4, .6, "c"), (.6, .8, "d"), (.8, 1, "e"), (1, 1.2, "f"), (2, 2.2, "g")]
 assert [len(c) for c in caption_chunks(ws)] == [4, 2, 1]  # split at 5 words, then at the 0.8s pause
 print("chunks ok")
+
+from watch import crossed
+assert crossed(0, 120, [10, 100, 250]) == [10, 100] and crossed(100, 100, [100]) == []
+print("watch ok")
