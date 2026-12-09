@@ -20,3 +20,13 @@ assert wiki_thumb("https://upload.wikimedia.org/wikipedia/commons/a/ab/Server_ro
     "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Server_room.jpg/1920px-Server_room.jpg"
 assert wiki_thumb("https://live.staticflickr.com/1/2_o.jpg") == "https://live.staticflickr.com/1/2_o.jpg"
 print("thumb ok")
+
+import tempfile, main
+from pathlib import Path
+main.pixabay = lambda q, kind: []
+main.openverse = lambda q: []
+main.fetch_image = lambda prompt, out, seed: False  # AI image service down
+with tempfile.TemporaryDirectory() as d:
+    prev = (Path(d) / "x.jpg", False, None)
+    assert main.fetch_visual({"text": "t", "queries": ["q"], "image": "p"}, Path(d) / "s", set(), prev) == prev
+print("fallback ok")

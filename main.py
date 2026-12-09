@@ -165,12 +165,13 @@ def gemini_pick(scene, images):
         except (requests.RequestException, ValueError, KeyError):
             pass
         time.sleep(10)
-    return None
+    return 0  # vision down (503/429): trust the top search hit rather than drop real stock for an AI image
 
 
-def fetch_visual(scene, out_stem, used):
+def fetch_visual(scene, out_stem, used, prev=None):
     """Returns (path, is_video, credit). Real stock first (Gemini-vetted for relevance), AI image last."""
     queries = scene.get("queries") or [scene.get("query") or scene["text"]]
+    spare = None  # a candidate Gemini rejected: still beats a crashed run
     for q in queries:
         for hid, url, w, h, credit in pixabay(q, "video")[:3]:  # stock video: big quality win, trust top hits
             if hid in used or min(w, h) < 720:
@@ -196,6 +197,7 @@ def fetch_visual(scene, out_stem, used):
                 cands.append((hid, r.content, credit))
         print(f"  {q!r}: {len(cands)} candidates")
         if cands:
+            spare = spare or cands[0]
             best = gemini_pick(scene, [c[1] for c in cands])
             if best is not None:
                 hid, data, credit = cands[best]
@@ -204,7 +206,13 @@ def fetch_visual(scene, out_stem, used):
                 path.write_bytes(data)
                 print(f"scene: {q!r} -> stock {hid}"); return path, False, credit
     path = out_stem.with_suffix(".jpg")
-    fetch_image(scene["image"], path, seed=abs(hash(scene["image"])) % 10**6)
+    if not fetch_image(scene["image"], path, seed=abs(hash(scene["image"])) % 10**6):
+        if spare:
+            print(f"scene: AI image failed -> unvetted stock {spare[0]}")
+            used.add(spare[0]); path.write_bytes(spare[1]); return path, False, spare[2]
+        if prev:
+            print("scene: AI image failed -> reusing previous visual"); return prev
+        sys.exit(f"no image for {scene['image']}")
     ff("-i", str(path), "-vf", "crop=iw:ih*0.93:0:0", "-q:v", "2", str(path.with_name(path.stem + "c.jpg")))  # cut watermark
     return path.with_name(path.stem + "c.jpg"), False, None
 
@@ -218,11 +226,11 @@ def fetch_image(prompt, out, seed):
             r = requests.get(url, params={"width": 1080, "height": 1920, "nologo": "true", "seed": seed}, timeout=120)
             if r.ok and r.headers.get("content-type", "").startswith("image"):
                 out.write_bytes(r.content)
-                return
+                return True
         except requests.RequestException:
             pass
         time.sleep(46)
-    sys.exit(f"no image for {prompt}")
+    return False
 
 
 # ---------- 5. edit ----------
@@ -284,12 +292,12 @@ def make_video(script, work):
     total = words[-1][1] + 0.6
     write_ass(words, work / "caps.ass", re.sub(r"#\w+", "", script["title"]).strip())
 
-    segs, used, credits = [], set(), []
+    segs, used, credits, prev = [], set(), [], None
     enc = ["-c:v", "libx264", "-preset", "medium", "-crf", "17", "-pix_fmt", "yuv420p"]
     for i, (scene, dur) in enumerate(zip(script["scenes"], scene_durations(script["scenes"], total))):
         seg = work / f"seg{i}.mp4"
-        src, is_video, credit = fetch_visual(scene, work / f"src{i}", used)
-        if credit:
+        src, is_video, credit = prev = fetch_visual(scene, work / f"src{i}", used, prev if i else None)
+        if credit and credit not in credits:
             credits.append(credit)
         frames = max(1, round(dur * 30))
         if is_video:
