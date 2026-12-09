@@ -327,6 +327,11 @@ def make_video(script, work):
 
 
 # ---------- 6. upload ----------
+def yt_text(text, max_bytes):
+    """YouTube rejects < and > in titles/descriptions and caps them in bytes, not characters."""
+    return re.sub(r"[<>]", "", text).encode()[:max_bytes].decode(errors="ignore")
+
+
 def upload(path, script):
     from google.oauth2.credentials import Credentials
     from googleapiclient.discovery import build
@@ -336,7 +341,7 @@ def upload(path, script):
                         client_id=os.environ["YT_CLIENT_ID"], client_secret=os.environ["YT_CLIENT_SECRET"])
     yt = build("youtube", "v3", credentials=creds)
     body = {
-        "snippet": {"title": script["title"][:100], "description": script["description"][:4900],
+        "snippet": {"title": yt_text(script["title"], 100), "description": yt_text(script["description"], 4900),
                     "tags": script["tags"][:15], "categoryId": "28"},  # 28 = Science & Technology
         "status": {"privacyStatus": os.getenv("PRIVACY", "private"), "selfDeclaredMadeForKids": False},
     }

@@ -21,6 +21,10 @@ assert wiki_thumb("https://upload.wikimedia.org/wikipedia/commons/a/ab/Server_ro
 assert wiki_thumb("https://live.staticflickr.com/1/2_o.jpg") == "https://live.staticflickr.com/1/2_o.jpg"
 print("thumb ok")
 
+from main import yt_text
+assert yt_text("a <b> é", 100) == "a b é" and yt_text("é" * 3, 5) == "éé"
+print("yt_text ok")
+
 import tempfile, main
 from pathlib import Path
 main.pixabay = lambda q, kind: []
