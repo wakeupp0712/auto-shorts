@@ -34,3 +34,14 @@ with tempfile.TemporaryDirectory() as d:
     prev = (Path(d) / "x.jpg", False, None)
     assert main.fetch_visual({"text": "t", "queries": ["q"], "image": "p"}, Path(d) / "s", set(), prev) == prev
 print("fallback ok")
+
+class R:  # fake Gemini response
+    def __init__(self, text): self.text = text
+    def json(self): return {"candidates": [{"content": {"parts": [{"text": self.text}]}}]}
+main.gemini = lambda body, tries=12: R('{"best": 2}')
+assert main.viral_pick(["a", "b", "c"]) == 2
+main.gemini = lambda body, tries=12: R('{"best": 9}')  # out of range
+assert main.viral_pick(["a", "b"]) == 0
+main.gemini = lambda body, tries=12: None  # Gemini down
+assert main.viral_pick(["a"]) == 0
+print("viral_pick ok")

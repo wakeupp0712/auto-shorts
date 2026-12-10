@@ -14,13 +14,33 @@ USED = Path(__file__).with_name("used_topics.json")
 def pick_story():
     used = set(json.loads(USED.read_text())) if USED.exists() else set()
     ids = requests.get("https://hacker-news.firebaseio.com/v0/topstories.json", timeout=20).json()
+    cands = []
     for i in ids[:40]:
         if i in used:
             continue
         s = requests.get(f"https://hacker-news.firebaseio.com/v0/item/{i}.json", timeout=20).json()
         if s and s.get("url") and s.get("score", 0) >= 100:
-            return s
-    sys.exit("no fresh story found")
+            cands.append(s)
+            if len(cands) == 12:
+                break
+    if not cands:
+        sys.exit("no fresh story found")
+    return cands[viral_pick([s["title"] for s in cands])]
+
+
+def viral_pick(titles):
+    """HN ranks by developer interest; Shorts reach needs mass appeal. Ask Gemini, fall back to the top story."""
+    listing = "\n".join(f"{i}. {t}" for i, t in enumerate(titles))
+    r = gemini({"contents": [{"parts": [{"text":
+        "Which ONE of these tech stories would get the most views and comments as a 30-second YouTube Short for a "
+        "general audience (not just programmers)? Favour stories everyday people use or fear: AI, big tech, "
+        "phones, security breaches, money, jobs, weird/surprising tech. Avoid niche programming tools and papers.\n"
+        f"{listing}\nReply JSON {{\"best\": index}}"}]}], "generationConfig": {"responseMimeType": "application/json"}}, tries=4)
+    try:
+        best = json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])["best"]
+        return best if isinstance(best, int) and 0 <= best < len(titles) else 0
+    except Exception:  # Gemini down/garbled: the top HN story is still a fine pick
+        return 0
 
 
 def article_text(url):
@@ -66,13 +86,9 @@ Return JSON: {{"title": str (<70 chars, the hot take or a curiosity gap, no clic
 "scenes": [{{"text": str, "queries": [str, str, str], "image": str}}]}}"""
 
 
-def write_script(story):
-    body = {
-        "contents": [{"parts": [{"text": PROMPT.format(title=story["title"], url=story["url"], text=article_text(story["url"]))}]}],
-        "generationConfig": {"responseMimeType": "application/json"},
-    }
+def gemini(body, tries=12):
     r = None
-    for attempt in range(12):  # models get retired / overloaded / slow (404/429/503/timeout): rotate through the list
+    for attempt in range(tries):  # models get retired / overloaded / slow (404/429/503/timeout): rotate through the list
         model = GEMINI_MODELS[attempt % len(GEMINI_MODELS)]
         try:
             r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
@@ -83,6 +99,14 @@ def write_script(story):
         except requests.RequestException as e:
             print(f"{model}: {type(e).__name__}, retrying")
         time.sleep(15)
+    return r
+
+
+def write_script(story):
+    r = gemini({
+        "contents": [{"parts": [{"text": PROMPT.format(title=story["title"], url=story["url"], text=article_text(story["url"]))}]}],
+        "generationConfig": {"responseMimeType": "application/json"},
+    })
     if r is None:
         sys.exit("Gemini unreachable")
     r.raise_for_status()
@@ -97,7 +121,7 @@ async def _tts(text, mp3):
 
     words = []
     with open(mp3, "wb") as f:
-        async for c in edge_tts.Communicate(text, VOICE, rate=os.getenv("TTS_RATE", "+0%"), boundary="WordBoundary").stream():
+        async for c in edge_tts.Communicate(text, VOICE, rate=os.getenv("TTS_RATE", "+10%"), boundary="WordBoundary").stream():
             if c["type"] == "audio":
                 f.write(c["data"])
             elif c["type"] == "WordBoundary":  # offsets are in 100ns ticks
