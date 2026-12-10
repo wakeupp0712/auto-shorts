@@ -33,23 +33,27 @@ def article_text(url):
 
 
 # ---------- 2. script ----------
-PROMPT = """You write viral 45-second YouTube Shorts for a channel called "Byte Brief".
+PROMPT = """You write viral 30-second YouTube Shorts for a channel called "Byte Brief".
 Story title: {title}
 Story URL: {url}
 Article text (may be partial or empty): {text}
 
 Rules:
 - Only state facts supported by the title/article. No made-up numbers.
-- Line 1 is a hook under 12 words: a bold claim or question. Never "Hey guys".
-- 120-145 words total, short punchy sentences, plain English, explain why it matters.
+- Pick ONE spicy, outrageous hot take on the story that many viewers will want to argue with
+  (e.g. "This is the best thing that's happened to hackers all year", "Honestly? They deserved this bug.",
+  "Your job is safer than ever, and that's the bad news"). It is clearly OPINION, never a false fact, and
+  punches at companies, tech trends and industry habits, never at victims, groups of people or individuals.
+- Line 1 IS that hot take, under 10 words, stated with total confidence. Never "Hey guys", never a soft intro.
+- 70-85 words total, short punchy sentences, plain English: hot take, the facts, why it matters, double down.
 - Voice: a witty, slightly sarcastic tech friend, not a news anchor. Weave in 2-3 jokes:
-  meta humour (self-aware about being a 45-second Short, the algorithm, the viewer doom-scrolling at 2am,
+  meta humour (self-aware about being a 30-second Short, the algorithm, the viewer doom-scrolling at 2am,
   "your PM", "works on my machine", "just restart it", tech CEOs' keynote energy) and current internet/dev
   meme culture you are confident is real and widely known. Jokes ride on top of the facts, never replace or
   distort them; never mock victims of harm; no slurs, no politics. If the story is about a death, illness,
-  layoffs, disaster or other sad news, skip the jokes entirely and keep a warm, respectful tone.
-- End with a funny but genuine question that invites comments.
-- 8 to 10 scenes, each ONE short sentence (fast cuts keep viewers watching).
+  layoffs, disaster or other sad news, skip the jokes AND the hot take and keep a warm, respectful tone.
+- End by daring viewers to disagree in the comments ("Change my mind." / "Prove me wrong below.").
+- 6 to 8 scenes, each ONE short sentence (fast cuts keep viewers watching).
 - Each scene has "queries": 3 alternative 2-3 word searches for a stock photo/video library, best first, that
   LITERALLY show the sentence's subject in a modern tech setting, e.g. "developer laptop code", "data center
   servers", "hacker keyboard dark", "smartphone app screen", "cloud server room", "programmer office night".
@@ -57,7 +61,7 @@ Rules:
   gates), no brand or product names, no people's names.
 - Each scene also has an "image": a 15-25 word photorealistic image prompt for the same shot (fallback only),
   with no text, letters, signs or screens with words in it.
-Return JSON: {{"title": str (<70 chars, curiosity gap, no clickbait lies, include #shorts),
+Return JSON: {{"title": str (<70 chars, the hot take or a curiosity gap, no clickbait lies, include #shorts),
 "description": str (2-3 sentences + source URL + 5 hashtags), "tags": [str, ...10],
 "scenes": [{{"text": str, "queries": [str, str, str], "image": str}}]}}"""
 
@@ -355,8 +359,10 @@ def upload(path, script):
     yt = build("youtube", "v3", credentials=creds)
     body = {
         "snippet": {"title": yt_text(script["title"], 100), "description": yt_text(script["description"], 4900),
-                    "tags": script["tags"][:15], "categoryId": "28"},  # 28 = Science & Technology
-        "status": {"privacyStatus": os.getenv("PRIVACY", "private"), "selfDeclaredMadeForKids": False},
+                    "tags": script["tags"][:15], "categoryId": "28",  # 28 = Science & Technology
+                    "defaultLanguage": "en", "defaultAudioLanguage": "en"},
+        "status": {"privacyStatus": os.getenv("PRIVACY", "private"), "selfDeclaredMadeForKids": False,
+                   "containsSyntheticMedia": True},  # AI voice + some AI images: YouTube's disclosure label
     }
     res = yt.videos().insert(part="snippet,status", body=body, media_body=MediaFileUpload(str(path), resumable=True)).execute()
     print("uploaded https://youtu.be/" + res["id"])
