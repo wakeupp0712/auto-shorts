@@ -8,10 +8,6 @@ on:
         description: "Render only: save the video as an artifact, no upload"
         type: boolean
         default: false
-      ai_first:
-        description: "Use Cloudflare AI images for every scene"
-        type: boolean
-        default: false
 
 concurrency: daily-short   # never two runs at once (they share used_topics.json)
 
@@ -42,11 +38,11 @@ jobs:
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
           PRIVACY: ${{ vars.PRIVACY || 'private' }}
           DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
-          AI_FIRST: ${{ (inputs.ai_first || vars.AI_FIRST) && '1' || '' }}
+          AI_FIRST: "1"   # Cloudflare FLUX for every scene; stock only if it fails
       - if: inputs.dry_run
         uses: actions/upload-artifact@v4
         with:
-          name: sample-short-${{ inputs.ai_first && 'ai' || 'stock' }}
+          name: sample-short
           path: final.mp4
       - name: remember used story
         if: ${{ !inputs.dry_run }}
