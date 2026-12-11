@@ -258,8 +258,30 @@ def fetch_visual(scene, out_stem, used, prev=None):
     return path.with_name(path.stem + "c.jpg"), False, None
 
 
+def cf_image(prompt, out):
+    """Cloudflare Workers AI FLUX schnell: free 10k neurons/day (~1k images), far more reliable than Pollinations."""
+    acct, tok = os.getenv("CF_ACCOUNT_ID"), os.getenv("CF_API_TOKEN")
+    if not (acct and tok):
+        return False
+    import base64
+    try:  # ponytail: schnell is 1024x1024 only; the vertical crop softens it. FLUX.2 klein if it looks too soft
+        r = requests.post(f"https://api.cloudflare.com/client/v4/accounts/{acct}/ai/run/@cf/black-forest-labs/flux-1-schnell",
+                          headers={"Authorization": f"Bearer {tok}"}, timeout=120,
+                          json={"prompt": f"{prompt}, cinematic, photorealistic, no text", "steps": 8})
+        img = r.json().get("result", {}).get("image") if r.ok else None
+    except (requests.RequestException, ValueError):
+        img = None
+    if not img:
+        print(f"  cloudflare: {r.status_code if 'r' in locals() else 'error'}")
+        return False
+    out.write_bytes(base64.b64decode(img))
+    return True
+
+
 def fetch_image(prompt, out, seed):
-    """Last resort: Pollinations AI image (free, no key)."""
+    """Last resort: AI image. Cloudflare FLUX if configured, else Pollinations (free, no key)."""
+    if cf_image(prompt, out):
+        return True
     url = "https://image.pollinations.ai/prompt/" + requests.utils.quote(f"{prompt}, cinematic, vertical, no text")
     # ponytail: free tier = 1 image / 45s per IP; only hit when stock search finds nothing
     for _ in range(5):
