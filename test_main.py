@@ -45,3 +45,8 @@ assert main.viral_pick(["a", "b"]) == 0
 main.gemini = lambda body, tries=12: None  # Gemini down
 assert main.viral_pick(["a"]) == 0
 print("viral_pick ok")
+
+import os
+os.environ.pop("CF_API_TOKEN", None)
+assert main.cf_image("x", Path("unused.jpg")) is False  # not configured -> fall through to Pollinations
+print("cf_image ok")
