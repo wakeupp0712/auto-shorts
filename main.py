@@ -212,6 +212,8 @@ def gemini_pick(scene, images):
 def fetch_visual(scene, out_stem, used, prev=None):
     """Returns (path, is_video, credit). Real stock first (Gemini-vetted for relevance), AI image last."""
     queries = scene.get("queries") or [scene.get("query") or scene["text"]]
+    if os.getenv("AI_FIRST") and cf_image(scene["image"], out_stem.with_suffix(".jpg")):
+        print("scene: cloudflare AI image"); return out_stem.with_suffix(".jpg"), False, None
     spare = None  # a candidate Gemini rejected: still beats a crashed run
     for q in queries:
         for hid, url, w, h, credit in pixabay(q, "video")[:3]:  # stock video: big quality win, trust top hits
