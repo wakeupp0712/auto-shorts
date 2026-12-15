@@ -56,3 +56,11 @@ import os
 os.environ.pop("CF_API_TOKEN", None)
 assert main.cf_image("x", Path("unused.jpg")) is False  # not configured -> fall through to Pollinations
 print("cf_image ok")
+
+from watch import stayed
+assert stayed({"views": 10, "engagedViews": 4}) == 40
+assert stayed({"views": 10}) is None and stayed({"views": 0, "engagedViews": 0}) is None
+with tempfile.TemporaryDirectory() as d:
+    main.write_ass([(0, 0.5, "hi")], Path(d) / "c.ass", "Hot take", 3.4)
+    assert "0:00:03.40,Hook" in (Path(d) / "c.ass").read_text(encoding="utf-8")
+print("stayed + hook ok")

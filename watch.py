@@ -19,6 +19,11 @@ def crossed(old, new, steps):
     return [s for s in steps if old < s <= new]
 
 
+def stayed(v):
+    """% of a video's views that watched past the first seconds (None until analytics has data)."""
+    return round(100 * v["engagedViews"] / v["views"]) if v.get("engagedViews") is not None and v.get("views") else None
+
+
 def token():
     r = requests.post("https://oauth2.googleapis.com/token", timeout=30, data={
         "client_id": os.environ["YT_CLIENT_ID"], "client_secret": os.environ["YT_CLIENT_SECRET"],
@@ -44,7 +49,7 @@ def fetch(tok):
     end = dt.date.today()
     try:  # retention etc. per video; analytics lags ~2 days and is empty for brand-new channels
         a = get("https://youtubeanalytics.googleapis.com/v2/reports", tok, ids="channel==MINE", dimensions="video",
-                metrics="views,averageViewPercentage,averageViewDuration,subscribersGained", sort="-views", maxResults=25,
+                metrics="views,engagedViews,averageViewPercentage,averageViewDuration,subscribersGained", sort="-views", maxResults=25,
                 startDate=str(end - dt.timedelta(days=28)), endDate=str(end))
         analytics = {row[0]: dict(zip([h["name"] for h in a["columnHeaders"][1:]], row[1:])) for row in a.get("rows", [])}
     except requests.HTTPError as e:
@@ -100,8 +105,12 @@ def main():
         notify("Milestone: " + ", ".join(hits),
                f'**{stats["subs"]:,} subs, {stats["views"]:,} views, {stats["videos"]} videos**\n\n'
                f"| Top videos | Views | Retention % |\n|---|---|---|\n{table}\n\n## What to do next\n{advice(stats, hits)}")
+    # stayed% = engaged views / views, the API's closest thing to Studio's "viewed vs swiped away"
+    perf = {v["title"]: {"views": v["views"], "stayed%": stayed(v), "retention%": v.get("averageViewPercentage")}
+            for v in sorted(stats["per_video"], key=lambda v: -(stayed(v) or -1))}
+    print(json.dumps(perf, indent=1))
     STATE.write_text(json.dumps({"subs": stats["subs"], "views": stats["views"],
-                                 "video_views": {v["id"]: v["views"] for v in stats["per_video"]}}))
+                                 "video_views": {v["id"]: v["views"] for v in stats["per_video"]}, "performance": perf}))
 
 
 if __name__ == "__main__":

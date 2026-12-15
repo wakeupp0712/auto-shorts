@@ -32,9 +32,11 @@ def viral_pick(titles):
     """HN ranks by developer interest; Shorts reach needs mass appeal. Ask Gemini, fall back to the top story."""
     listing = "\n".join(f"{i}. {t}" for i, t in enumerate(titles))
     r = gemini({"contents": [{"parts": [{"text":
-        "Which ONE of these tech stories would get the most views and comments as a 30-second YouTube Short for a "
-        "general audience (not just programmers)? Favour stories everyday people use or fear: AI, big tech, "
-        "phones, security breaches, money, jobs, weird/surprising tech. Avoid niche programming tools and papers.\n"
+        "Which ONE of these tech stories would get the most views and comments as a 20-second YouTube Short for a "
+        "general audience who are NOT programmers? Pick what hits ordinary people's wallet, privacy, phone, home, "
+        "internet bill, pets/health costs or job: prices, surveillance, breaches of their data, big tech screwing "
+        "users, gadgets they own, weird/surprising tech. Reject stories only developers care about: programming "
+        "languages, dev tools, research papers, tech careers, open-source drama.\n"
         f"{listing}\nReply JSON {{\"best\": index}}"}]}], "generationConfig": {"responseMimeType": "application/json"}}, tries=4)
     try:
         best = json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])["best"]
@@ -53,7 +55,7 @@ def article_text(url):
 
 
 # ---------- 2. script ----------
-PROMPT = """You write viral 30-second YouTube Shorts for a channel called "Byte Brief".
+PROMPT = """You write viral 20-second YouTube Shorts for a channel called "Byte Brief".
 Story title: {title}
 Story URL: {url}
 Article text (may be partial or empty): {text}
@@ -65,15 +67,18 @@ Rules:
   "Your job is safer than ever, and that's the bad news"). It is clearly OPINION, never a false fact, and
   punches at companies, tech trends and industry habits, never at victims, groups of people or individuals.
 - Line 1 IS that hot take, under 10 words, stated with total confidence. Never "Hey guys", never a soft intro.
-- 70-85 words total, short punchy sentences, plain English: hot take, the facts, why it matters, double down.
+- 45-55 words total, short punchy sentences, plain English: hot take, the facts, why it matters, double down.
+- Frame the story around what it means for an ordinary viewer (their money, data, devices, bills), not for developers.
 - Voice: a witty, slightly sarcastic tech friend, not a news anchor. Weave in 2-3 jokes:
-  meta humour (self-aware about being a 30-second Short, the algorithm, the viewer doom-scrolling at 2am,
+  meta humour (self-aware about being a 20-second Short, the algorithm, the viewer doom-scrolling at 2am,
   "your PM", "works on my machine", "just restart it", tech CEOs' keynote energy) and current internet/dev
   meme culture you are confident is real and widely known. Jokes ride on top of the facts, never replace or
   distort them; never mock victims of harm; no slurs, no politics. If the story is about a death, illness,
   layoffs, disaster or other sad news, skip the jokes AND the hot take and keep a warm, respectful tone.
-- End by daring viewers to disagree in the comments ("Change my mind." / "Prove me wrong below.").
-- 6 to 8 scenes, each ONE short sentence (fast cuts keep viewers watching).
+- Second-to-last scene dares viewers to disagree in the comments ("Change my mind." / "Prove me wrong below.").
+- LOOP: the final scene is a short lead-in that flows straight back into line 1 when the video replays,
+  e.g. final "Which is exactly why I'm saying it:" then line 1 plays again. It must still sound fine on its own.
+- 5 to 6 scenes, each ONE short sentence (fast cuts keep viewers watching).
 - Each scene has "queries": 3 alternative 2-3 word searches for a stock photo/video library, best first, that
   LITERALLY show the sentence's subject in a modern tech setting, e.g. "developer laptop code", "data center
   servers", "hacker keyboard dark", "smartphone app screen", "cloud server room", "programmer office night".
@@ -81,7 +86,8 @@ Rules:
   gates), no brand or product names, no people's names.
 - Each scene also has an "image": a 15-25 word photorealistic image prompt for the same shot (fallback only),
   with no text, letters, signs or screens with words in it.
-Return JSON: {{"title": str (<70 chars, the hot take or a curiosity gap, no clickbait lies, include #shorts),
+Return JSON: {{"hook": str (2-6 words, the hot take as huge on-screen text, readable in 1 second),
+"title": str (<70 chars, the hot take or a curiosity gap, no clickbait lies, include #shorts),
 "description": str (2-3 sentences + source URL + 5 hashtags), "tags": [str, ...10],
 "scenes": [{{"text": str, "queries": [str, str, str], "image": str}}]}}"""
 
@@ -311,7 +317,7 @@ def ass_time(t):
     return f"{int(t // 3600)}:{int(t % 3600 // 60):02d}:{t % 60:05.2f}"
 
 
-def write_ass(words, path, hook=""):
+def write_ass(words, path, hook="", hook_end=2.2):
     head = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {W}
@@ -325,7 +331,7 @@ Style: Hook,DejaVu Sans,92,&H0000E5FF,&H00000000,&H96000000,1,1,8,4,8,70,70,260
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
-    lines = [f"Dialogue: 1,{ass_time(0)},{ass_time(2.2)},Hook,,0,0,0,,{{\\fad(0,250)}}{hook.upper()}"] if hook else []
+    lines = [f"Dialogue: 1,{ass_time(0)},{ass_time(hook_end)},Hook,,0,0,0,,{{\\fad(0,250)}}{hook.upper()}"] if hook else []
     for chunk in caption_chunks(words):
         for i, (s, e, _) in enumerate(chunk):
             end = chunk[i + 1][0] if i + 1 < len(chunk) else e  # no gaps between highlights
@@ -357,7 +363,9 @@ def make_video(script, work):
     voice = work / "voice.mp3"
     words = tts(" ".join(s["text"] for s in script["scenes"]), voice)
     total = words[-1][1] + 0.6
-    write_ass(words, work / "caps.ass", re.sub(r"#\w+", "", script["title"]).strip())
+    # hook text sits on screen for the whole first scene: sound-off scrollers decide in ~1s
+    write_ass(words, work / "caps.ass", script.get("hook") or re.sub(r"#\w+", "", script["title"]).strip(),
+              max(2.2, scene_durations(script["scenes"], total)[0]))
 
     segs, used, credits, prev = [], set(), [], None
     enc = ["-c:v", "libx264", "-preset", "medium", "-crf", "17", "-pix_fmt", "yuv420p"]
