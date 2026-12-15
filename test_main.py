@@ -46,6 +46,12 @@ main.gemini = lambda body, tries=12: None  # Gemini down
 assert main.viral_pick(["a"]) == 0
 print("viral_pick ok")
 
+R.raise_for_status = lambda self: None
+main.article_text = lambda url: ""
+main.gemini = lambda body, tries=12: R('[{"title": "t", "scenes": [1, 2, 3]}]')  # list-wrapped
+assert main.write_script({"title": "x", "url": "u"})["title"] == "t"
+print("write_script ok")
+
 import os
 os.environ.pop("CF_API_TOKEN", None)
 assert main.cf_image("x", Path("unused.jpg")) is False  # not configured -> fall through to Pollinations

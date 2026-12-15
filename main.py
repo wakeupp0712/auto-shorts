@@ -111,6 +111,8 @@ def write_script(story):
         sys.exit("Gemini unreachable")
     r.raise_for_status()
     data = json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
+    if isinstance(data, list):  # Gemini sometimes wraps the object in a list
+        data = data[0]
     assert data["title"] and 3 <= len(data["scenes"]) <= 10, data  # bad output -> fail run, post nothing
     return data
 
