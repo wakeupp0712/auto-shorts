@@ -25,7 +25,7 @@ from main import yt_text
 assert yt_text("a <b> é", 100) == "a b é" and yt_text("é" * 3, 5) == "éé"
 print("yt_text ok")
 
-import tempfile, main
+import json, tempfile, main
 from pathlib import Path
 main.pixabay = lambda q, kind: []
 main.openverse = lambda q: []
@@ -51,6 +51,14 @@ main.article_text = lambda url: ""
 main.gemini = lambda body, tries=12: R('[{"title": "t", "scenes": [1, 2, 3]}]')  # list-wrapped
 assert main.write_script({"title": "x", "url": "u"})["title"] == "t"
 print("write_script ok")
+
+draft = lambda t: R(json.dumps({"title": t, "scenes": [{"text": "a"}] * 3}))
+main.gemini = lambda body, tries=12: R('{"best": 1}') if "Reply JSON" in body["contents"][0]["parts"][0]["text"] else draft("d")
+assert main.best_script({"title": "x", "url": "u"})["title"] == "d"
+calls = iter([draft("first"), None, None, R('{"best": 0}')])  # drafts 2-3 fail: still posts draft 1
+main.gemini = lambda body, tries=12: next(calls)
+assert main.best_script({"title": "x", "url": "u"})["title"] == "first"
+print("best_script ok")
 
 import os
 os.environ.pop("CF_API_TOKEN", None)

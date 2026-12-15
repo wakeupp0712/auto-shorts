@@ -1,5 +1,5 @@
 """Daily tech Short: Hacker News story -> Gemini script -> edge-tts voice -> stock footage/photos -> ffmpeg -> YouTube."""
-import asyncio, json, os, re, subprocess, sys, tempfile, time
+import asyncio, functools, json, os, re, subprocess, sys, tempfile, time
 from pathlib import Path
 
 import requests
@@ -31,20 +31,27 @@ def pick_story():
 def viral_pick(titles):
     """HN ranks by developer interest; Shorts reach needs mass appeal. Ask Gemini, fall back to the top story."""
     listing = "\n".join(f"{i}. {t}" for i, t in enumerate(titles))
-    r = gemini({"contents": [{"parts": [{"text":
+    return gemini_choice(
         "Which ONE of these tech stories would get the most views and comments as a 20-second YouTube Short for a "
         "general audience who are NOT programmers? Pick what hits ordinary people's wallet, privacy, phone, home, "
         "internet bill, pets/health costs or job: prices, surveillance, breaches of their data, big tech screwing "
         "users, gadgets they own, weird/surprising tech. Reject stories only developers care about: programming "
         "languages, dev tools, research papers, tech careers, open-source drama.\n"
-        f"{listing}\nReply JSON {{\"best\": index}}"}]}], "generationConfig": {"responseMimeType": "application/json"}}, tries=4)
+        f"{listing}", len(titles))
+
+
+def gemini_choice(question, n):
+    """Ask Gemini to pick one of n numbered options; 0 if it is down or answers nonsense."""
+    r = gemini({"contents": [{"parts": [{"text": question + '\nReply JSON {"best": index}'}]}],
+                "generationConfig": {"responseMimeType": "application/json"}}, tries=4)
     try:
         best = json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])["best"]
-        return best if isinstance(best, int) and 0 <= best < len(titles) else 0
-    except Exception:  # Gemini down/garbled: the top HN story is still a fine pick
+        return best if isinstance(best, int) and 0 <= best < n else 0
+    except Exception:  # the first option is still a fine pick
         return 0
 
 
+@functools.lru_cache  # best_script drafts the same story several times
 def article_text(url):
     try:
         html = requests.get(url, timeout=20, headers={"User-Agent": "Mozilla/5.0"}).text
@@ -121,6 +128,23 @@ def write_script(story):
         data = data[0]
     assert data["title"] and 3 <= len(data["scenes"]) <= 10, data  # bad output -> fail run, post nothing
     return data
+
+
+def best_script(story, n=3):
+    """Fewer, better uploads: draft n scripts, let Gemini judge which one a scroller would actually watch."""
+    drafts = [write_script(story)]  # first draft must work, else the run fails as before
+    for _ in range(n - 1):
+        try:
+            drafts.append(write_script(story))
+        except (SystemExit, AssertionError, requests.RequestException, ValueError, KeyError, TypeError):
+            pass
+    listing = "\n\n".join(f"{i}. hook text: {d.get('hook')}\ntitle: {d['title']}\n" + " ".join(s["text"] for s in d["scenes"])
+                           for i, d in enumerate(drafts))
+    best = gemini_choice("You edit a YouTube Shorts channel. Which ONE of these scripts for the same story will make the most "
+                         "viewers stop scrolling in the first second, watch to the end and comment? Judge the hook first, then "
+                         "pace, humour and clarity. Reject any draft with claims the others don't support.\n\n" + listing, len(drafts))
+    print(f"best of {len(drafts)} drafts: {best}")
+    return drafts[best]
 
 
 # ---------- 3. voice ----------
@@ -429,7 +453,7 @@ def upload(path, script):
 def main():
     story = pick_story()
     print("story:", story["title"])
-    script = write_script(story)
+    script = best_script(story)
     print(json.dumps(script, indent=2))
     with tempfile.TemporaryDirectory() as d:
         video = make_video(script, Path(d))
