@@ -86,7 +86,7 @@ Rules:
   gates), no brand or product names, no people's names.
 - Each scene also has an "image": a 15-25 word photorealistic image prompt for the same shot (fallback only),
   with no text, letters, signs or screens with words in it.
-Return JSON: {{"hook": str (2-6 words, the hot take as huge on-screen text, readable in 1 second),
+Return JSON: {{"hook": str (2-6 words: line 1's provocative claim squeezed down, e.g. "Patches beat sleep", never advice or a neutral summary),
 "title": str (<70 chars, the hot take or a curiosity gap, no clickbait lies, include #shorts),
 "description": str (2-3 sentences + source URL + 5 hashtags), "tags": [str, ...10],
 "scenes": [{{"text": str, "queries": [str, str, str], "image": str}}]}}"""
