@@ -205,12 +205,20 @@ def align(text, heard):
     return [(s, e, w.strip('.,!?;:"\u201c\u201d')) for (s, e), w in zip(times, script)]
 
 
+def pcm16k(path):
+    """Audio as the 16 kHz float array Whisper wants. Its own file reader breaks on newer PyAV versions."""
+    import numpy as np
+    raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(path), "-f", "f32le", "-ac", "1", "-ar", "16000", "-"],
+                         capture_output=True, check=True).stdout
+    return np.frombuffer(raw, np.float32)
+
+
 def narrate(text, out, style):
     """Natural Gemini voice + recognised word timings; falls back to edge-tts so a run never dies on the voice."""
     if os.getenv("GEMINI_API_KEY") and gemini_tts(text, out, style):
         try:
             from faster_whisper import WhisperModel
-            segs, _ = WhisperModel("base.en", device="cpu", compute_type="int8").transcribe(str(out), word_timestamps=True)
+            segs, _ = WhisperModel("base.en", device="cpu", compute_type="int8").transcribe(pcm16k(out), word_timestamps=True)
             words = align(text, [(w.start, w.end, w.word) for s in segs for w in s.words])
             if words:
                 print("voice: gemini"); return words
