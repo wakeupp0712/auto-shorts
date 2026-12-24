@@ -72,3 +72,15 @@ with tempfile.TemporaryDirectory() as d:
     main.write_ass([(0, 0.5, "hi")], Path(d) / "c.ass", "Hot take", 3.4)
     assert "0:00:03.40,Hook" in (Path(d) / "c.ass").read_text(encoding="utf-8")
 print("stayed + hook ok")
+
+from main import align
+h = [(0.0, 0.4, " GTA"), (0.5, 0.9, " six"), (1.0, 1.4, " costs"), (1.5, 2.0, " money.")]
+a = align("GTA VI costs money.", h)  # misheard word keeps the script's spelling and lands between its neighbours
+assert [w for _, _, w in a] == ["GTA", "VI", "costs", "money"] and 0.4 <= a[1][0] < a[1][1] <= 1.0
+assert a[2][:2] == (1.0, 1.4)
+assert len(align("one two three four", [(0, 1, "one"), (1, 2, "two"), (2, 3, "three")])) == 4  # last word missed
+assert align("totally different words here", h) is None and align("some words", []) is None
+main.gemini_tts, main.tts = (lambda *a: False), (lambda t, o: "edge")
+os.environ["GEMINI_API_KEY"] = "x"
+assert main.narrate("t", "o", "s") == "edge"  # Gemini voice down: edge-tts takes over
+print("voice ok")

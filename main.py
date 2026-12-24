@@ -1,5 +1,5 @@
-"""Daily tech Short: Hacker News story -> Gemini script -> edge-tts voice -> stock footage/photos -> ffmpeg -> YouTube."""
-import asyncio, functools, json, os, re, subprocess, sys, tempfile, time
+"""Daily tech Short: Hacker News story -> Gemini script -> Gemini voice (edge-tts backup) -> stock footage/photos -> ffmpeg -> YouTube."""
+import asyncio, difflib, functools, json, os, re, subprocess, sys, tempfile, time
 from pathlib import Path
 
 import requests
@@ -94,6 +94,8 @@ Rules:
 - Each scene also has an "image": a 15-25 word photorealistic image prompt for the same shot (fallback only),
   with no text, letters, signs or screens with words in it.
 Return JSON: {{"hook": str (2-6 words: line 1's provocative claim squeezed down, e.g. "Patches beat sleep", never advice or a neutral summary),
+"delivery": str (under 15 words: how a real person would say this script to a friend, matching its mood,
+e.g. "dry and amused, quick pace, slight disbelief"; warm and calm for sad news),
 "title": str (<70 chars, the hot take or a curiosity gap, no clickbait lies, include #shorts),
 "description": str (2-3 sentences + source URL + 5 hashtags), "tags": [str, ...10],
 "scenes": [{{"text": str, "queries": [str, str, str], "image": str}}]}}"""
@@ -159,6 +161,64 @@ async def _tts(text, mp3):
             elif c["type"] == "WordBoundary":  # offsets are in 100ns ticks
                 words.append((c["offset"] / 1e7, (c["offset"] + c["duration"]) / 1e7, c["text"]))
     return words
+
+
+def gemini_tts(text, out, style):
+    """Gemini TTS: free tier, far more human than edge-tts, but ~10 requests/day and no word timings (see align)."""
+    import base64
+    for model in ("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"):
+        for _ in range(2):
+            try:
+                r = requests.post("https://generativelanguage.googleapis.com/v1beta/interactions", timeout=180,
+                                  headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]},
+                                  json={"model": model, "response_format": {"type": "audio"},
+                                        "input": [{"type": "user_input", "content": [{"type": "text", "text": text,
+                                                   "annotations": [{"type": "speech_metadata", "style": style}]}]}],
+                                        "generation_config": {"speech_config": [{"voice": os.getenv("GEMINI_VOICE", "Puck")}]}})
+                if r.ok:
+                    audio = [c["data"] for s in r.json()["steps"] if s["type"] == "model_output"
+                             for c in s["content"] if c["type"] == "audio"]
+                    out.write_bytes(base64.b64decode(audio[-1]))
+                    return True
+                print(f"  {model}: {r.status_code} {r.text[:200]}")
+            except (requests.RequestException, ValueError, KeyError, IndexError) as e:
+                print(f"  {model}: {type(e).__name__}")
+            time.sleep(15)
+    return False
+
+
+def align(text, heard):
+    """Timings from speech recognition, spelling from the script. heard = [(start, end, word)]. None if they don't match."""
+    norm = lambda w: re.sub(r"\W", "", w).lower()
+    script = [w for w in text.split() if norm(w)]
+    blocks = difflib.SequenceMatcher(None, [norm(w) for w in script], [norm(h[2]) for h in heard], False).get_matching_blocks()
+    if sum(b.size for b in blocks) < 0.6 * len(script):
+        return None
+    times, i, j = [], 0, 0
+    for b in blocks:  # words between two matches share the time between them evenly
+        gap = b.a - i
+        lo = times[-1][1] if times else 0.0
+        hi = heard[b.b][0] if b.size else heard[-1][1] if b.b > j else lo + 0.3 * gap
+        times += [(lo + (hi - lo) * k / gap, lo + (hi - lo) * (k + 1) / gap) for k in range(gap)]
+        times += [heard[b.b + k][:2] for k in range(b.size)]
+        i, j = b.a + b.size, b.b + b.size
+    return [(s, e, w.strip('.,!?;:"\u201c\u201d')) for (s, e), w in zip(times, script)]
+
+
+def narrate(text, out, style):
+    """Natural Gemini voice + recognised word timings; falls back to edge-tts so a run never dies on the voice."""
+    if os.getenv("GEMINI_API_KEY") and gemini_tts(text, out, style):
+        try:
+            from faster_whisper import WhisperModel
+            segs, _ = WhisperModel("base.en", device="cpu", compute_type="int8").transcribe(str(out), word_timestamps=True)
+            words = align(text, [(w.start, w.end, w.word) for s in segs for w in s.words])
+            if words:
+                print("voice: gemini"); return words
+            print("  voice did not match the script")
+        except Exception as e:  # model download / decode problems must not cost the day's Short
+            print(f"  word timing: {type(e).__name__}: {e}")
+    print("voice: edge-tts")
+    return tts(text, out)
 
 
 def tts(text, mp3):
@@ -385,7 +445,8 @@ def ff(*args):
 
 def make_video(script, work):
     voice = work / "voice.mp3"
-    words = tts(" ".join(s["text"] for s in script["scenes"]), voice)
+    words = narrate(" ".join(s["text"] for s in script["scenes"]), voice,
+                    script.get("delivery") or "natural and conversational, like telling a friend some news")
     total = words[-1][1] + 0.6
     # hook text sits on screen for the whole first scene: sound-off scrollers decide in ~1s
     write_ass(words, work / "caps.ass", script.get("hook") or re.sub(r"#\w+", "", script["title"]).strip(),
@@ -420,7 +481,8 @@ def make_video(script, work):
     # subtitles filter path is relative (cwd=work) to dodge Windows drive-colon escaping
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", "list.txt",
                     "-i", "voice.mp3", "-vf", "subtitles=caps.ass", "-c:v", "libx264", "-preset", "medium",
-                    "-crf", "17", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-shortest",
+                    "-crf", "17", "-pix_fmt", "yuv420p", "-af", "loudnorm=I=-14:TP=-1.5", "-ar", "48000",
+                    "-c:a", "aac", "-b:a", "192k", "-shortest",
                     "-movflags", "+faststart", "final.mp4"], check=True, cwd=work)
     return out
 
