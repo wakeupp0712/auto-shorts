@@ -70,7 +70,7 @@ function measure() {
     await p.goto(job.url, {waitUntil: 'domcontentloaded', timeout: 30000});
     await p.waitForLoadState('load', {timeout: 10000}).catch(() => {});
     await p.waitForTimeout(1500);
-    await p.addStyleTag({content: '::highlight(q){background:#FFD21F;color:#131313} html.solo body *:not(.keep){visibility:hidden!important} html.solo .shot{visibility:visible!important}'});
+    await p.addStyleTag({content: '::highlight(q){background:#FFD21F;color:#131313} html.solo body *:not(.keep){visibility:hidden!important} html.solo .keep{list-style:none!important} html.solo .shot{visibility:visible!important}'});
     for (const m of job.marks) {
       try {
         // sticky headers, cookie bars and newsletter popups

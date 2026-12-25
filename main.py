@@ -83,6 +83,7 @@ Article text (may be partial or empty): {text}
 
 Rules:
 - Only state facts supported by the title/article. No made-up numbers.
+- If the article says the problem is already fixed or limited (patched, recalled, one country only), say so in the script.
 - Pick ONE spicy, outrageous hot take on the story that many viewers will want to argue with
   (e.g. "This is the best thing that's happened to hackers all year", "Honestly? They deserved this bug.",
   "Your job is safer than ever, and that's the bad news"). It is clearly OPINION, never a false fact, and
@@ -461,11 +462,17 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 HILITE = r"{\c&H00E5FF&\fscx112\fscy112}%s{\r}"
 
 
-def caption_chunks(words, max_words=4):
-    """Group word timings into short on-screen phrases; break on max_words or a pause > 0.25s (sentence end)."""
+def sentence_starts(text):
+    """Word numbers that begin a sentence: the natural voice barely pauses there, so timing alone misses them."""
+    toks = [w for w in text.split() if re.sub(r"\W", "", w)]
+    return {i + 1 for i, w in enumerate(toks) if re.search(r"[.?!:][\"'\u201d\u2019)]*$", w)}
+
+
+def caption_chunks(words, max_words=4, breaks=()):
+    """Group word timings into short on-screen phrases; break on max_words, a pause > 0.25s or a new sentence."""
     chunks, cur = [], []
-    for w in words:
-        if cur and (len(cur) == max_words or w[0] - cur[-1][1] > 0.25):
+    for i, w in enumerate(words):
+        if cur and (len(cur) == max_words or i in breaks or w[0] - cur[-1][1] > 0.25):
             chunks.append(cur)
             cur = []
         cur.append(w)
@@ -480,12 +487,14 @@ def make_video(script, work, story=None):
     voice = work / "voice.mp3"
     words = narrate(" ".join(s["text"] for s in script["scenes"]), voice,
                     script.get("delivery") or "natural and conversational, like telling a friend some news")
-    words = align(" ".join(s["text"] for s in script["scenes"]), words) or words  # script spelling, one timing per word
+    spoken = " ".join(s["text"] for s in script["scenes"])
+    words = align(spoken, words) or words  # script spelling, one timing per word
     total = words[-1][1] + 0.6
     if story:
         try:
             video = motion.make(script, story["title"] + " " + article_text(story["url"]), story["url"], words,
-                                scene_durations(script["scenes"], total), caption_chunks(words), total, voice, work, cf_image)
+                                scene_durations(script["scenes"], total), caption_chunks(words, breaks=sentence_starts(spoken)),
+                                total, voice, work, cf_image)
             print("look: motion")
             return video
         except Exception as e:  # never lose the day's Short to the new look: draw it the old way

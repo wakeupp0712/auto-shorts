@@ -87,7 +87,7 @@ window.seek = t => {
   }
   if (s.c) {
     const p = out((u + (n ? 0 : .25)) / .5), side = n % 2 ? 1 : -1;
-    s.c.style.transform = `translateY(${(1 - p) * 700}px) rotate(${side * (1.8 - 1.2 * u / len)}deg) scale(${(s.shrink || 1) * (.98 + .03 * u / len)})`;
+    s.c.style.transform = `translateX(${(1 - p) * side * 1150}px) rotate(${side * (1.8 - 1.2 * u / len)}deg) scale(${(s.shrink || 1) * (.98 + .03 * u / len)})`;
     if (s.photo) s.photo.style.transform = `scale(${1.04 + .12 * u / len})`;
     if (s.hl) s.hl.forEach(([h, [x, y, w, k]], i) => { const q = out((u - s.at) / .35 * s.hl.length - i);
       h.style.clipPath = `inset(${y * 100}% ${(1 - x - w * q) * 100}% ${(1 - y - k) * 100}% ${x * 100}%)`; });

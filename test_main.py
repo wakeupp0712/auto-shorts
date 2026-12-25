@@ -123,3 +123,14 @@ main.article_text = lambda url: ""  # nothing readable: still posts something
 assert main.pick_story()["url"] == "blocked"
 main.requests.get = real_get
 print("pick_story ok")
+
+from main import sentence_starts
+assert sentence_starts("Be the owner. AirDrop opened it? Yes") == {3, 6}
+assert [len(c) for c in caption_chunks([(i, i + 1, "w") for i in range(6)], breaks={3})] == [3, 3]
+print("sentence captions ok")
+
+import shutil, subprocess
+if shutil.which("node"):  # a typo in the browser scripts would silently cost every Short its article shots
+    for f in ("capture.js", "render.js"):
+        subprocess.run(["node", "--check", str(motion.HERE / f)], check=True)
+    print("scripts ok")
