@@ -110,3 +110,16 @@ assert main.page_text(body).startswith(" It's real word") and "Sign in" in main.
 print("page_text ok")
 assert "5" in motion.numbers("Five links") and "1" not in motion.numbers("phone")
 print("number words ok")
+
+class J:
+    def __init__(self, d): self.d = d
+    def json(self): return self.d
+real_get, main.USED = main.requests.get, Path("no_such_file.json")
+main.requests.get = lambda u, **k: J([1, 2]) if "topstories" in u else J({"id": 1, "title": "t", "score": 200, "url": "blocked" if "/1." in u else "open"})
+main.viral_pick = lambda titles: 0
+main.article_text = lambda url: "word " * 300 if url == "open" else ""
+assert main.pick_story()["url"] == "open"
+main.article_text = lambda url: ""  # nothing readable: still posts something
+assert main.pick_story()["url"] == "blocked"
+main.requests.get = real_get
+print("pick_story ok")

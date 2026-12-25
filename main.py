@@ -27,6 +27,8 @@ def pick_story():
                 break
     if not cands:
         sys.exit("no fresh story found")
+    # a blocked page means a script from the headline alone and no article shots: prefer stories we can read
+    cands = [s for s in cands if len(article_text(s["url"])) > 1000] or cands
     return cands[viral_pick([s["title"] for s in cands])]
 
 
