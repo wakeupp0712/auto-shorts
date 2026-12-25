@@ -1,0 +1,101 @@
+<!doctype html><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=block" rel="stylesheet">
+<style>
+*{margin:0;box-sizing:border-box}
+:root{--y:#FFD21F;--ink:#131313;--w:#fff;--r:#F0391F}
+body{width:1080px;height:1920px;overflow:hidden;font-family:Archivo,'Arial Narrow','DejaVu Sans Condensed',sans-serif;background:var(--y);color:var(--ink)}
+.s{position:absolute;inset:0;overflow:hidden;visibility:hidden}
+.y{background:var(--y)}.k{background:var(--ink);color:var(--w)}.r{background:var(--r);color:var(--w)}
+.big{position:absolute;left:70px;font-weight:900;font-stretch:62%;line-height:.9;letter-spacing:-.02em;word-spacing:.08em;text-transform:uppercase;white-space:nowrap;font-variant-numeric:tabular-nums}
+.big div{width:max-content;transform-origin:0 50%}
+.k .big.hot,.r .big div:nth-child(n+2){color:var(--y)}
+.card{position:absolute;left:60px;width:960px;border-radius:14px;overflow:hidden;box-shadow:0 26px 0 -6px rgba(0,0,0,.22)}
+.k .card{box-shadow:0 26px 0 -6px rgba(255,255,255,.16)}
+.card img{display:block;width:100%;height:100%;object-fit:cover}
+.hl{position:absolute;inset:0}
+.lab{position:absolute;left:70px;font-size:84px;font-weight:800;font-stretch:88%;text-transform:uppercase;white-space:nowrap}
+.bar{position:absolute;left:70px;height:84px}
+#cap{position:absolute;left:58px;right:140px;top:1390px;font-size:74px;font-weight:800;font-stretch:88%;line-height:1.22;word-spacing:-.18em}
+#cap span{padding:2px 12px;display:inline-block}
+</style>
+<div id="stage"></div><div id="cap"></div>
+<script>
+// Every scene comes from data.json. All story text goes in through textContent: it is untrusted web content.
+const cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), out = x => 1 - Math.pow(1 - cl(x), 4);
+const back = x => { x = cl(x); const c = 1.4; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+const el = (cls, parent, text) => { const e = document.createElement('div'); e.className = cls; if (text != null) e.textContent = text; parent.append(e); return e; };
+const TOP = 190, END = 1300, WIDE = 940;  // YouTube covers the top and bottom; captions sit under END
+
+function fit(e, lines, maxH, maxSize) {  // biggest type that fits the width and height
+  e.replaceChildren(); lines.forEach(l => el('', e, l)); e.style.fontSize = '100px';
+  const w = Math.max(...[...e.children].map(c => c.offsetWidth));
+  const size = Math.min(maxSize, 100 * WIDE / w, maxH / (lines.length * .9));
+  e.style.fontSize = size + 'px'; return size;
+}
+function big(parent, text, maxH, maxSize = 520) {  // try every way to break the words into up to 3 lines
+  const e = el('big', parent), w = text.split(/\s+/), ways = [[w.join(' ')]];
+  for (let i = 1; i < w.length; i++) { ways.push([w.slice(0, i).join(' '), w.slice(i).join(' ')]);
+    for (let j = i + 1; j < w.length; j++) ways.push([w.slice(0, i), w.slice(i, j), w.slice(j)].map(x => x.join(' '))); }
+  const best = ways.map(l => [fit(e, l, maxH, maxSize), l]).sort((a, b) => b[0] - a[0] || a[1].length - b[1].length)[0];
+  fit(e, best[1], maxH, maxSize); return e;
+}
+
+let D;
+window.init = async d => {
+  D = d; await Promise.race([document.fonts.load('900 100px Archivo'), new Promise(r => setTimeout(r, 8000))]);
+  const stage = document.getElementById('stage');
+  for (const s of D.scenes) {
+    s.el = el('s ' + s.color, stage);
+    if (s.kind == 'compare') {
+      s.rows = s.compare.map((c, i) => { const y = 250 + i * 540, g = el('', s.el);
+        const lab = el('lab', g, c.label); lab.style.top = y + 'px';
+        lab.style.fontSize = Math.min(84, 84 * WIDE / lab.offsetWidth) + 'px';
+        const v = big(g, c.value, 230, 260); v.style.top = y + 105 + 'px';
+        const bar = el('bar', g); bar.style.top = y + 355 + 'px'; bar.style.background = i ? 'var(--y)' : 'var(--r)';
+        return {g, bar, w: Math.max(14, WIDE * c.share)}; });
+      continue;
+    }
+    const card = s.kind != 'text';
+    let y = TOP;
+    if (s.big) {
+      s.b = big(s.el, s.big, card ? 460 : 900); s.b.classList.add('hot');
+      const h = s.b.offsetHeight; s.b.style.top = (card ? TOP : TOP + 60 + (END - TOP - 60 - h) * .35) + 'px'; y = TOP + h + 70;
+    }
+    if (card) {
+      const room = END - y, h = s.cap ? 960 * s.cap.h / s.cap.w : Math.min(room, 900);
+      s.c = el('card', s.el); s.c.style.background = s.cap ? s.cap.bg : 'var(--ink)';
+      s.c.style.height = h + 'px'; s.c.style.top = y + Math.max(0, room - h) * .4 + 'px';
+      if (h > room) s.shrink = room / h;
+      const img = async (src, cls) => { const i = new Image(); i.className = cls; i.src = D.base + src; await i.decode(); s.c.append(i); return i; };
+      if (s.cap) { await img(s.id + '_a.png', ''); s.hl = []; for (const r of s.cap.rects) s.hl.push([await img(s.id + '_b.png', 'hl'), r]); }
+      else s.photo = await img(s.id + '.jpg', '');
+    }
+  }
+};
+
+window.seek = t => {
+  let n = 0; D.scenes.forEach((s, i) => { if (t >= s.start) n = i; });
+  D.scenes.forEach((s, i) => s.el.style.visibility = i == n ? 'visible' : 'hidden');
+  const s = D.scenes[n], u = t - s.start, len = (n + 1 < D.scenes.length ? D.scenes[n + 1].start : D.total) - s.start;
+  const slam = (e, at) => { const p = back((u - at) / .28); e.style.transform = `translateY(${(1 - p) * 80}px) scale(${.9 + .1 * p + .03 * cl((u - at) / len)})`; e.style.opacity = u >= at ? 1 : 0; };
+  if (s.rows) s.rows.forEach((r, i) => { const at = i ? s.at : 0; r.g.style.opacity = u >= at ? 1 : 0; r.bar.style.width = r.w * out((u - at) / .7) + 'px'; });
+  if (s.b) {
+    const lines = [...s.b.children];
+    if (s.count) { slam(lines[0], 0); const v = s.count.to * out(u / Math.max(.6, s.at));
+      lines[0].textContent = s.count.pre + v.toLocaleString('en-US', {minimumFractionDigits: s.count.dp, maximumFractionDigits: s.count.dp}) + s.count.post; }
+    else lines.forEach((l, i) => slam(l, n == 0 ? -1 : s.kind == 'text' && i ? s.at * (i / (lines.length - 1)) : i * .08));  // opening text is there from frame 1
+  }
+  if (s.c) {
+    const p = out((u + (n ? 0 : .25)) / .5), side = n % 2 ? 1 : -1;
+    s.c.style.transform = `translateY(${(1 - p) * 700}px) rotate(${side * (1.8 - 1.2 * u / len)}deg) scale(${(s.shrink || 1) * (.98 + .03 * u / len)})`;
+    if (s.photo) s.photo.style.transform = `scale(${1.04 + .12 * u / len})`;
+    if (s.hl) s.hl.forEach(([h, [x, y, w, k]], i) => { const q = out((u - s.at) / .35 * s.hl.length - i);
+      h.style.clipPath = `inset(${y * 100}% ${(1 - x - w * q) * 100}% ${(1 - y - k) * 100}% ${x * 100}%)`; });
+  }
+  const c = D.chunks.filter(c => c[0][0] <= t + .03).pop(), cap = document.getElementById('cap'), dark = s.color != 'y';
+  cap.style.color = dark ? '#fff' : '#131313'; cap.replaceChildren();
+  (c || []).forEach((w, i) => { const x = document.createElement('span'); x.textContent = w[2];
+    if (t >= w[0] - .03 && (i == c.length - 1 || t < c[i + 1][0] - .03)) x.style.cssText = dark ? 'background:#FFD21F;color:#131313' : 'background:#131313;color:#FFD21F';
+    cap.append(x, ' '); });
+};
+</script>

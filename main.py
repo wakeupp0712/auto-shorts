@@ -1,8 +1,10 @@
 """Daily tech Short: Hacker News story -> Gemini script -> Gemini voice (edge-tts backup) -> stock footage/photos -> ffmpeg -> YouTube."""
-import asyncio, difflib, functools, json, os, re, subprocess, sys, tempfile, time
+import asyncio, difflib, functools, html as htmllib, json, os, re, subprocess, sys, tempfile, time
 from pathlib import Path
 
 import requests
+
+import motion
 
 W, H = 1080, 1920
 VOICE = os.getenv("VOICE", "en-US-AndrewNeural")
@@ -54,11 +56,21 @@ def gemini_choice(question, n):
 @functools.lru_cache  # best_script drafts the same story several times
 def article_text(url):
     try:
-        html = requests.get(url, timeout=20, headers={"User-Agent": "Mozilla/5.0"}).text
+        r = requests.get(url, timeout=20, headers={"User-Agent": "Mozilla/5.0"})
     except requests.RequestException:
         return ""
-    html = re.sub(r"(?s)<(script|style).*?</\1>", " ", html)
-    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))[:6000]
+    if "charset" not in r.headers.get("content-type", "").lower():
+        r.encoding = r.apparent_encoding  # requests would assume latin-1 and garble quotes and dashes
+    return page_text(r.text)
+
+
+def page_text(html):
+    """First 6000 characters of readable text, starting at the headline so menus don't use up the budget."""
+    html = re.sub(r"(?s)<(script|style|nav|footer|svg|noscript)\b.*?</\1>", " ", html)
+    h1 = html.find("<h1")
+    if h1 > 0 and len(re.sub(r"<[^>]+>", "", html[h1:])) > 1000:  # a late <h1> is not the headline
+        html = html[h1:]
+    return re.sub(r"\s+", " ", htmllib.unescape(re.sub(r"<[^>]+>", " ", html)))[:6000]
 
 
 # ---------- 2. script ----------
@@ -93,12 +105,23 @@ Rules:
   gates), no brand or product names, no people's names.
 - Each scene also has an "image": a 15-25 word photorealistic image prompt for the same shot (fallback only),
   with no text, letters, signs or screens with words in it.
+- Each scene also has a "visual": what the screen shows while the line is spoken. Four kinds:
+  {{"kind": "article", "big": str, "mark": str}}  a real screenshot of the article with "mark" highlighted. "mark" is
+     3-10 consecutive words copied EXACTLY, character for character, from the article's headline or body text above
+     (never from menus, never reworded). Use it for 2-3 scenes, always including scene 1. If the article text is empty, use none.
+  {{"kind": "compare", "big": "", "compare": [{{"label": str, "value": str}}, {{"label": str, "value": str}}]}}  two bars.
+     Only when the story really has two comparable numbers in the SAME unit, e.g. BEFORE "6 min" / AFTER "2 min". At most once.
+  {{"kind": "photo", "big": str}}  the "image" picture. At most 2 scenes.
+  {{"kind": "text", "big": str}}  just huge words. Good for the punchline and the final scene.
+  "big" is 1-4 words (under 24 characters) of huge on-screen text: the single number or punch of that line, e.g. "$10,000",
+  "7 YEARS", "THEY KNEW". Never the full sentence. Write numbers as digits, and only numbers the article states.
 Return JSON: {{"hook": str (2-6 words: line 1's provocative claim squeezed down, e.g. "Patches beat sleep", never advice or a neutral summary),
 "delivery": str (under 15 words: how a real person would say this script to a friend, matching its mood,
 e.g. "dry and amused, quick pace, slight disbelief"; warm and calm for sad news),
 "title": str (<70 chars, the hot take or a curiosity gap, no clickbait lies, include #shorts),
 "description": str (2-3 sentences + source URL + 5 hashtags), "tags": [str, ...10],
-"scenes": [{{"text": str, "queries": [str, str, str], "image": str}}]}}"""
+"sad": bool (true only for death, illness, layoffs, disaster),
+"scenes": [{{"text": str, "queries": [str, str, str], "image": str, "visual": {{...}}}}]}}"""
 
 
 def gemini(body, tries=12):
@@ -451,11 +474,20 @@ def ff(*args):
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *args], check=True)
 
 
-def make_video(script, work):
+def make_video(script, work, story=None):
     voice = work / "voice.mp3"
     words = narrate(" ".join(s["text"] for s in script["scenes"]), voice,
                     script.get("delivery") or "natural and conversational, like telling a friend some news")
+    words = align(" ".join(s["text"] for s in script["scenes"]), words) or words  # script spelling, one timing per word
     total = words[-1][1] + 0.6
+    if story:
+        try:
+            video = motion.make(script, story["title"] + " " + article_text(story["url"]), story["url"], words,
+                                scene_durations(script["scenes"], total), caption_chunks(words), total, voice, work, cf_image)
+            print("look: motion")
+            return video
+        except Exception as e:  # never lose the day's Short to the new look: draw it the old way
+            print(f"look: AI images, motion failed: {type(e).__name__}: {e}")
     # hook text sits on screen for the whole first scene: sound-off scrollers decide in ~1s
     write_ass(words, work / "caps.ass", script.get("hook") or re.sub(r"#\w+", "", script["title"]).strip(),
               max(2.2, scene_durations(script["scenes"], total)[0]))
@@ -526,7 +558,7 @@ def main():
     script = best_script(story)
     print(json.dumps(script, indent=2))
     with tempfile.TemporaryDirectory() as d:
-        video = make_video(script, Path(d))
+        video = make_video(script, Path(d), story)
         if os.getenv("DRY_RUN"):
             Path("final.mp4").write_bytes(video.read_bytes())
             print("dry run: saved final.mp4, not uploading")

@@ -25,6 +25,8 @@ jobs:
           python-version: "3.12"
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
       - run: pip install -r requirements.txt
+      - run: npm ci --prefix motion   # drives the runner's own Chrome; if this fails the old look is used
+        continue-on-error: true
       - run: python test_main.py
       - run: python -u main.py
         env:

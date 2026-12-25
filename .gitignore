@@ -3,3 +3,4 @@ client_secret*.json
 final.mp4
 __pycache__/
 samples/
+node_modules/

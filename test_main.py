@@ -84,3 +84,29 @@ main.gemini_tts, main.tts = (lambda *a: False), (lambda t, o: "edge")
 os.environ["GEMINI_API_KEY"] = "x"
 assert main.narrate("t", "o", "s") == "edge"  # Gemini voice down: edge-tts takes over
 print("voice ok")
+
+import motion
+assert motion.numbers("$10k and 10,000") == {"10", "10000"} and "3000000" in motion.numbers("3 million")
+assert motion.value("6:00")[0] == 360 and motion.value("$1,200")[0] == 1200 and motion.value("no") is None
+sc = lambda text, **v: {"text": text, "image": "i", "visual": v}
+got = motion.plan([
+    sc("One guy fixed it.", kind="article", big="FIXED", mark="cut loading times"),
+    sc("From six to two.", kind="compare", compare=[{"label": "BEFORE", "value": "6 min"}, {"label": "AFTER", "value": "2 min"}]),
+    sc("Units differ.", kind="compare", compare=[{"label": "A", "value": "6 min"}, {"label": "B", "value": "50 sec"}]),
+    sc("They paid him.", kind="text", big="$10,000"),
+    sc("Invented number here folks.", kind="text", big="99 MILLION"),
+    {"text": "No visual at all.", "image": "i"},
+    sc("Junk.", kind="compare", compare="x", big=7)], "cut loading times from 6 min to 2 min, 50 sec, paid $10k")
+assert [g["kind"] for g in got] == ["article", "compare", "text", "text", "text", "photo", "text"]
+assert got[1]["compare"][1]["share"] == 2 / 6 and got[3]["count"]["to"] == 10000
+assert got[4]["big"] == "Invented number here folks"  # made-up number never reaches the screen
+two = [{"text": "a b"}, {"text": "c d"}]
+assert motion.starts(two, [(0, 1, "a"), (1, 2, "b"), (3, 4, "c"), (4, 5, "d")], [2, 2]) == [0.0, 2.92]
+assert motion.starts(two, [(0, 1, "a")], [2, 2]) == [0, 2]
+print("motion plan ok")
+
+body = "<nav>Menu</nav><div>Sign in</div><h1>It&#39;s real</h1><p>" + "word " * 300 + "</p>"
+assert main.page_text(body).startswith(" It's real word") and "Sign in" in main.page_text("<div>Sign in</div><h1>x</h1>")
+print("page_text ok")
+assert "5" in motion.numbers("Five links") and "1" not in motion.numbers("phone")
+print("number words ok")
