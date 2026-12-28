@@ -18,7 +18,9 @@ function locate(mark) {
   const first = at[i], last = at[i + want.length - 1];
   if (!first || !last) return null;
   const hit = new Range(); hit.setStart(first[0], first[1]); hit.setEnd(last[0], last[2]);
-  hit.startContainer.parentElement.scrollIntoView({block: 'center'});
+  const cs = getComputedStyle(el);  // tightly set headlines: each line's highlight would cover the letters above it
+  if (parseFloat(cs.lineHeight) < 1.3 * parseFloat(cs.fontSize)) el.style.setProperty('line-height', '1.3', 'important');
+  hit.startContainer.parentElement.scrollIntoView({block: 'center', behavior: 'instant'});
   window.HIT = new Highlight(hit); window.HIT_RANGE = hit; window.HIT_EL = el;
   return true;
 }
@@ -40,7 +42,7 @@ function measure() {
   let a = lines.findIndex(l => l.bottom > top + 2), z = lines.findLastIndex(l => l.top < bottom - 2);
   if (a < 0 || z < a) return null;
   const limit = width * .45;  // about 4-5 lines: more is unreadable on a phone
-  if (lines[z].bottom - lines[a].top > limit) return null;
+  if (lines[z].bottom - lines[a].top > width * .7) return null;  // a big headline may be taller: it is still readable
   for (let grew = true; grew;) {
     grew = false;
     if (z + 1 < lines.length && lines[z + 1].bottom - lines[a].top < limit) { z++; grew = true; }

@@ -65,7 +65,7 @@ window.init = async d => {
     if (card) {
       const room = END - y, h = s.cap ? 960 * s.cap.h / s.cap.w : Math.min(room, 640);
       s.c = el('card', s.el); s.c.style.background = s.cap ? s.cap.bg : 'var(--ink)';
-      s.c.style.height = h + 'px'; s.c.style.top = y + Math.max(0, room - h) * .4 + 'px';
+      s.c.style.height = h + 'px'; s.c.style.top = y + (room - h) * (h > room ? .5 : .4) + 'px';
       if (h > room) s.shrink = room / h;
       const img = async (src, cls) => { const i = new Image(); i.className = cls; i.src = D.base + src; await i.decode(); s.c.append(i); return i; };
       if (s.cap) { await img(s.id + '_a.png', ''); s.hl = []; for (const r of s.cap.rects) s.hl.push([await img(s.id + '_b.png', 'hl'), r]); }
