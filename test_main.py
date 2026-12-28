@@ -48,8 +48,9 @@ print("viral_pick ok")
 
 R.raise_for_status = lambda self: None
 main.article_text = lambda url: ""
-main.gemini = lambda body, tries=12: R('[{"title": "t", "scenes": [1, 2, 3]}]')  # list-wrapped
-assert main.write_script({"title": "x", "url": "u"})["title"] == "t"
+main.gemini = lambda body, tries=12: R('[{"title": "t", "scenes": [{"text": "a"}, {"text": "b"}, {"text": "c"}]}]')  # list-wrapped
+got = main.write_script({"title": "x", "url": "u"})
+assert got["title"] == "t" and got["tags"] == [] and "u" in got["description"] and got["scenes"][0]["image"] == "a"  # forgotten fields
 print("write_script ok")
 
 draft = lambda t: R(json.dumps({"title": t, "scenes": [{"text": "a"}] * 3}))
@@ -83,6 +84,7 @@ assert align("totally different words here", h) is None and align("some words", 
 main.gemini_tts, main.tts = (lambda *a: False), (lambda t, o: "edge")
 os.environ["GEMINI_API_KEY"] = "x"
 assert main.narrate("t", "o", "s") == "edge"  # Gemini voice down: edge-tts takes over
+assert main.tempo(50, 50 / 160 * 60, 190) == 190 / 160 and main.tempo(50, 30, 190) == 1.4 and main.tempo(50, 10, 190) == 1.0
 print("voice ok")
 
 import motion

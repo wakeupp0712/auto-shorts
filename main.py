@@ -36,11 +36,13 @@ def viral_pick(titles):
     """HN ranks by developer interest; Shorts reach needs mass appeal. Ask Gemini, fall back to the top story."""
     listing = "\n".join(f"{i}. {t}" for i, t in enumerate(titles))
     return gemini_choice(
-        "Which ONE of these tech stories would get the most views and comments as a 20-second YouTube Short for a "
-        "general audience who are NOT programmers? Pick what hits ordinary people's wallet, privacy, phone, home, "
-        "internet bill, pets/health costs or job: prices, surveillance, breaches of their data, big tech screwing "
-        "users, gadgets they own, weird/surprising tech. Reject stories only developers care about: programming "
-        "languages, dev tools, research papers, tech careers, open-source drama.\n"
+        "Which ONE of these tech stories are the most people typing into YouTube search today? Nearly all of this "
+        "channel's views come from search, on names people already know: its hits were about Anna's Archive being down, "
+        "GTA, Google Gemini, Meta's Muse AI and HDMI DRM; stories with no famous name got zero views. Pick a story about "
+        "a specific, widely known app, website, game, gadget or company where something just happened that its users "
+        "would look up: it is down, banned, hacked, leaking data, getting pricier, forcing a change, or being removed. "
+        "Reject medical and science research, think pieces, history, niche hobby projects, unknown startups and tools "
+        "only developers use.\n"
         f"{listing}", len(titles))
 
 
@@ -88,7 +90,8 @@ Rules:
   (e.g. "This is the best thing that's happened to hackers all year", "Honestly? They deserved this bug.",
   "Your job is safer than ever, and that's the bad news"). It is clearly OPINION, never a false fact, and
   punches at companies, tech trends and industry habits, never at victims, groups of people or individuals.
-- Line 1 IS that hot take, under 10 words, stated with total confidence. Never "Hey guys", never a soft intro.
+- Line 1 IS that hot take, under 10 words, stated with total confidence, and it says the NAME of the app, company or
+  gadget the story is about. Never "Hey guys", never a soft intro.
 - 45-55 words total, short punchy sentences, plain English: hot take, the facts, why it matters, double down.
 - Frame the story around what it means for an ordinary viewer (their money, data, devices, bills), not for developers.
 - Voice: a witty, slightly sarcastic tech friend, not a news anchor. Weave in 2-3 jokes:
@@ -98,8 +101,8 @@ Rules:
   distort them; never mock victims of harm; no slurs, no politics. If the story is about a death, illness,
   layoffs, disaster or other sad news, skip the jokes AND the hot take and keep a warm, respectful tone.
 - Second-to-last scene dares viewers to disagree in the comments ("Change my mind." / "Prove me wrong below.").
-- LOOP: the final scene is a short lead-in that flows straight back into line 1 when the video replays,
-  e.g. final "Which is exactly why I'm saying it:" then line 1 plays again. It must still sound fine on its own.
+- The final scene is a complete, punchy closing sentence of its own: the sharpest joke or consequence, one that makes
+  line 1 hit harder if the video replays. Never end on a dangling half-sentence like "because:" or "which means that:".
 - 5 to 6 scenes, each ONE short sentence (fast cuts keep viewers watching).
 - Each scene has "queries": 3 alternative 2-3 word searches for a stock photo/video library, best first, that
   LITERALLY show the sentence's subject in a modern tech setting, e.g. "developer laptop code", "data center
@@ -117,12 +120,15 @@ Rules:
   {{"kind": "photo", "big": str}}  the "image" picture. At most 2 scenes.
   {{"kind": "text", "big": str}}  just huge words. Good for the punchline and the final scene.
   "big" is 1-4 words (under 24 characters) of huge on-screen text: the single number or punch of that line, e.g. "$10,000",
-  "7 YEARS", "THEY KNEW". Never the full sentence. Write numbers as digits, and only numbers the article states.
+  "7 YEARS", "THEY KNEW". Never the full sentence, never a bland label like "DATA ANALYSIS" or "TECHNOLOGY". Write numbers as digits, and only numbers the article states.
 Return JSON: {{"hook": str (2-6 words: line 1's provocative claim squeezed down, e.g. "Patches beat sleep", never advice or a neutral summary),
 "delivery": str (under 15 words: how a real person would say this script to a friend, matching its mood,
-e.g. "dry and amused, quick pace, slight disbelief"; warm and calm for sad news),
-"title": str (<70 chars, the hot take or a curiosity gap, no clickbait lies, include #shorts),
-"description": str (2-3 sentences + source URL + 5 hashtags), "tags": [str, ...10],
+e.g. "dry and amused, fast pace, slight disbelief"; always brisk, except warm and calm for sad news),
+"title": str (<70 chars, include #shorts. People find these by SEARCH: start with the exact name they would type, then what
+happened in plain words they would also type, then the sting, e.g. "Anna's Archive is down again, and it's not coming back",
+"How Muse AI got into your WhatsApp". Never a riddle that hides the subject, never the word "officially", no clickbait lies),
+"description": str (first sentence says in plain words what happened and to which product, then 1-2 more + source URL + 5 hashtags),
+"tags": [str, ...10: the phrases people would type to find this story, most likely first],
 "sad": bool (true only for death, illness, layoffs, disaster),
 "scenes": [{{"text": str, "queries": [str, str, str], "image": str, "visual": {{...}}}}]}}"""
 
@@ -155,6 +161,13 @@ def write_script(story):
     if isinstance(data, list):  # Gemini sometimes wraps the object in a list
         data = data[0]
     assert data["title"] and 3 <= len(data["scenes"]) <= 10, data  # bad output -> fail run, post nothing
+    # a field Gemini forgot must not kill the upload after 20 minutes of rendering
+    data["tags"] = [str(t) for t in data.get("tags") or []]
+    data["description"] = data.get("description") or data["title"]
+    if story["url"] not in data["description"]:
+        data["description"] += "\n\nSource: " + story["url"]
+    for s in data["scenes"]:
+        s.setdefault("image", s["text"])
     return data
 
 
@@ -170,7 +183,7 @@ def best_script(story, n=3):
                            for i, d in enumerate(drafts))
     best = gemini_choice("You edit a YouTube Shorts channel. Which ONE of these scripts for the same story will make the most "
                          "viewers stop scrolling in the first second, watch to the end and comment? Judge the hook first, then "
-                         "pace, humour and clarity. Reject any draft with claims the others don't support.\n\n" + listing, len(drafts))
+                         "pace, humour, clarity, and whether the title starts with the name people would search for. Reject any draft with claims the others don't support.\n\n" + listing, len(drafts))
     print(f"best of {len(drafts)} drafts: {best}")
     return drafts[best]
 
@@ -239,10 +252,26 @@ def pcm16k(path):
     return np.frombuffer(raw, np.float32)
 
 
-def narrate(text, out, style):
+def tempo(n_words, seconds, wpm):
+    """Speed-up that brings the voice to wpm words a minute. Never slows it down; past 1.4x it stops sounding human."""
+    return min(1.4, max(1.0, wpm * seconds / 60 / n_words))
+
+
+def quicken(path, n_words, wpm):
+    """Gemini reads anywhere from 105 to 165 words a minute whatever the style says: cut dead air, then even out the pace."""
+    cut, done = path.with_name("cut.wav"), path.with_name("quick.wav")
+    ff("-i", str(path), "-af", "silenceremove=stop_periods=-1:stop_duration=0.3:stop_silence=0.15:stop_threshold=-40dB", str(cut))
+    rate = tempo(n_words, len(pcm16k(cut)) / 16000, wpm)
+    ff("-i", str(cut), "-af", f"atempo={rate:.3f}", str(done))
+    done.replace(path)
+    print(f"  pace: {rate:.2f}x")
+
+
+def narrate(text, out, style, wpm=190):
     """Natural Gemini voice + recognised word timings; falls back to edge-tts so a run never dies on the voice."""
     if os.getenv("GEMINI_API_KEY") and gemini_tts(text, out, style):
         try:
+            quicken(out, len(text.split()), wpm)
             from faster_whisper import WhisperModel
             segs, _ = WhisperModel("base.en", device="cpu", compute_type="int8").transcribe(pcm16k(out), word_timestamps=True)
             words = align(text, [(w.start, w.end, w.word) for s in segs for w in s.words])
@@ -443,7 +472,7 @@ PlayResY: {H}
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, BackColour, Bold, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV
-Style: Default,DejaVu Sans,70,&H00FFFFFF,&H00000000,&H96000000,1,1,7,3,2,90,90,560
+Style: Default,DejaVu Sans,70,&H00FFFFFF,&H00000000,&H96000000,1,1,7,3,2,90,190,680
 Style: Hook,DejaVu Sans,92,&H0000E5FF,&H00000000,&H96000000,1,1,8,4,8,70,70,260
 
 [Events]
@@ -486,7 +515,8 @@ def ff(*args):
 def make_video(script, work, story=None):
     voice = work / "voice.mp3"
     words = narrate(" ".join(s["text"] for s in script["scenes"]), voice,
-                    script.get("delivery") or "natural and conversational, like telling a friend some news")
+                    script.get("delivery") or "natural and conversational, like telling a friend some news",
+                    165 if script.get("sad") else 190)
     spoken = " ".join(s["text"] for s in script["scenes"])
     words = align(spoken, words) or words  # script spelling, one timing per word
     total = words[-1][1] + 0.6

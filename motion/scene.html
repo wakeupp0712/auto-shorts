@@ -14,8 +14,8 @@ body{width:1080px;height:1920px;overflow:hidden;font-family:Archivo,'Arial Narro
 .card img{display:block;width:100%;height:100%;object-fit:cover}
 .hl{position:absolute;inset:0}
 .lab{position:absolute;left:70px;font-size:84px;font-weight:800;font-stretch:88%;text-transform:uppercase;white-space:nowrap}
-.bar{position:absolute;left:70px;height:84px}
-#cap{position:absolute;left:58px;right:140px;top:1390px;font-size:74px;font-weight:800;font-stretch:88%;line-height:1.22;word-spacing:-.18em}
+.bar{position:absolute;left:70px;height:64px}
+#cap{position:absolute;left:58px;right:192px;top:1080px;font-size:72px;font-weight:800;font-stretch:88%;line-height:1.22;word-spacing:-.18em}
 #cap span{padding:2px 12px;display:inline-block}
 </style>
 <div id="stage"></div><div id="cap"></div>
@@ -24,7 +24,8 @@ body{width:1080px;height:1920px;overflow:hidden;font-family:Archivo,'Arial Narro
 const cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), out = x => 1 - Math.pow(1 - cl(x), 4);
 const back = x => { x = cl(x); const c = 1.4; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
 const el = (cls, parent, text) => { const e = document.createElement('div'); e.className = cls; if (text != null) e.textContent = text; parent.append(e); return e; };
-const TOP = 190, END = 1300, WIDE = 940;  // YouTube covers the top and bottom; captions sit under END
+// YouTube draws the channel name and title over the bottom third and its buttons down the right: captions end above y=1260
+const TOP = 190, END = 1010, WIDE = 940;
 
 function fit(e, lines, maxH, maxSize) {  // biggest type that fits the width and height
   e.replaceChildren(); lines.forEach(l => el('', e, l)); e.style.fontSize = '100px';
@@ -47,22 +48,22 @@ window.init = async d => {
   for (const s of D.scenes) {
     s.el = el('s ' + s.color, stage);
     if (s.kind == 'compare') {
-      s.rows = s.compare.map((c, i) => { const y = 250 + i * 540, g = el('', s.el);
+      s.rows = s.compare.map((c, i) => { const y = 200 + i * 415, g = el('', s.el);
         const lab = el('lab', g, c.label); lab.style.top = y + 'px';
-        lab.style.fontSize = Math.min(84, 84 * WIDE / lab.offsetWidth) + 'px';
-        const v = big(g, c.value, 230, 260); v.style.top = y + 105 + 'px';
-        const bar = el('bar', g); bar.style.top = y + 355 + 'px'; bar.style.background = i ? 'var(--y)' : 'var(--r)';
+        lab.style.fontSize = Math.min(72, 84 * WIDE / lab.offsetWidth) + 'px';
+        const v = big(g, c.value, 185, 210); v.style.top = y + 88 + 'px';
+        const bar = el('bar', g); bar.style.top = y + 285 + 'px'; bar.style.background = i ? 'var(--y)' : 'var(--r)';
         return {g, bar, w: Math.max(14, WIDE * c.share)}; });
       continue;
     }
     const card = s.kind != 'text';
     let y = TOP;
     if (s.big) {
-      s.b = big(s.el, s.big, card ? 460 : 900); s.b.classList.add('hot');
+      s.b = big(s.el, s.big, card ? 340 : 760); s.b.classList.add('hot');
       const h = s.b.offsetHeight; s.b.style.top = (card ? TOP : TOP + 60 + (END - TOP - 60 - h) * .35) + 'px'; y = TOP + h + 70;
     }
     if (card) {
-      const room = END - y, h = s.cap ? 960 * s.cap.h / s.cap.w : Math.min(room, 900);
+      const room = END - y, h = s.cap ? 960 * s.cap.h / s.cap.w : Math.min(room, 640);
       s.c = el('card', s.el); s.c.style.background = s.cap ? s.cap.bg : 'var(--ink)';
       s.c.style.height = h + 'px'; s.c.style.top = y + Math.max(0, room - h) * .4 + 'px';
       if (h > room) s.shrink = room / h;
